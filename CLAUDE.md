@@ -57,7 +57,7 @@
 - 店面是房子（不能走進去），撞到門 `shopTouch` 就打開商店。
 - 隱藏模式的報表 `drawSheet()`（`cellText()` 產生假資料）；右上角小地圖 `#miniBox`（卡通配色 `MAP_COL`），點擊 `openMap()` 放大。
 - 介面統一風格（跟釣具箱一樣）：外觀由樣式表最後的「漁港手帳風格」決定（釣具箱維持半透明深藍 `#dlg.clear`）；共用元件 `gridCell()`／`tbGrid()` 格子、`fishCard()` 魚的說明卡（出沒、愛吃、力量、小故事 `FISH_STORY`）、`fishSil()` 剪影。背包（漁獲／料理／圖鑑）、釣具行（分類 `shopItems()`）、魚市場、餐廳（委託卡片、料理預覽 `DISH_STORY`）、拉霸、地圖、提示都用這套。新畫面也要照這個風格做。
-- 圖的來源：魚是照片（`assets/fish/`），奇物、雜物、料理是 Blender 渲染圖；沒照片的魚、店員 `drawNpc()`、釣具 `gearImg()` 還是程式畫的卡通圖（之後要統一）。按鈕圖示是 emoji 畫進 canvas。
+- 圖的來源：魚是照片（`assets/fish/`），奇物、雜物、料理是 Blender 渲染圖；沒照片的魚、店員 `drawNpc()`、釣具 `gearImg()` 還是程式畫的卡通圖（之後要統一）。畫面按鈕的圖示（回城、背包、釣具箱、機車、浮標、鉛錘、路亞）是 Blender 渲染圖 `assets/icons/`（`tools/blender/icons.py`，載好前先畫 emoji）。
 - 特殊物品 `SPECIALS`（奇物，`emoji` 當圖）；餌料偏好 `LIKES`、`ONLY_BAIT`；裝備 `RODS`、`LINES`（釣線耐久 `hp`）、`REELS`（收線倍率 `sp`、磨損倍率 `wear`）、`BAITS`；存檔 `S.rod`／`S.line`／`S.reel` 是等級。
 - 魚的力量等級 `fishLv()` 對上釣竿等級：差 1 級吃力、差 2 級很難拉，差 3 級直接斷線。
 - 水裡的魚 `shadows`（名字沿用）：每條魚出生時就有魚種 `f`、大小 `size`（`rollFish()`，`SZ_MULT`／`SIZE_FIT`），在水裡自己游（`updateShadows()`）：小魚 `SCHOOLERS` 成群跟著帶頭魚（`leader`）、大魚到礁石和碼頭柱子 `STRUCT` 旁休息（`rest`）、到水底覓食（`feed`）。近的畫成會擺動的立體魚（`syncShadows()`／`getSwimmer()`，身體在 shader 裡擺），遠的畫影子。
@@ -90,9 +90,12 @@
 - 介面「漁港手帳風格」（樣式表最後）：米白紙面、深藍標題列、朱紅重點，視窗和畫面上的按鈕（右側按鈕、時間列、浮釣、小地圖框）都用這套。顏色一律用 `:root` 的 CSS 變數（`--paper`、`--ink`、`--navy`、`--red`、`--gold`…），新樣式不要再寫死色碼。小地圖 `MAP_COL` 跟 3D 場景同色系。
 - 手感（參考《想釣來釣蝦》）：
   - 揚竿時機光圈 `hookRing`：魚試探時綠色＝快到了，吞餌後 `HOOK.perfect`（0.12～0.95 秒）金色＝現在拉，之後轉橘變淡。
-  - 揚竿 `hookFx(q)`：完美揚竿魚少一截體力、慢了鉤得淺（張力不穩）；打擊停頓 `hitT`、鏡頭往下頓 `camKick`、`SFX.hook`、大字。
+  - 挫竿 `doStrike(速度)`：魚吞餌時手指在拉竿鍵上往上甩（`strike` 記起點，往上 26px 就觸發），甩越快竿子挑越高 `rodKick`；只點一下算輕拉（完美時機降成普通）；鍵盤當成一般挫竿。
+  - 揚竿 `hookFx(q, 重挫)`：完美揚竿魚少一截體力、慢了鉤得淺（張力不穩）；打擊停頓 `hitT`、鏡頭往下頓 `camKick`、`SFX.hook`、大字。
   - 震動 `haptic()`（`S.opt.vib`，Android 有感，iOS 由音效接手）：啄、上鉤、揚竿、斷線、釣到各一種節奏。
   - 搏鬥張力條 `#fTen`：灰＝太鬆會脫鉤、綠＝安全、紅＝超過 `FIGHT.drag` 捲線器出線。
+- 釣到的那一刻：魚拉上來時鏡頭推近（視角縮 10 度）、魚身上一道暖光 `landLight`（稀有度越高越亮）；搏鬥、拉上岸時右側按鈕和小地圖淡出（`body.focus`）。
+- 環境光反射：開頭用天空漸層＋太陽做一張環境貼圖（`scene.environment`），`updateEnvMats()` 每 4 秒掃一次材質、強度跟著白天陰天（很低，太高畫面會泛白）；天光 `hemi` 相對調低保留陰影對比。下竿鍵平常是海藍色。
 - 音樂 `MUS`／`updateMusic()`（`S.opt.music`）：Web Audio 即時合成，D 大調五聲音階 I–vi–IV–V；平常撥弦＋鋪底和弦（晚上、暴風雨變小聲），搏鬥加大鼓、腳踏鈸、低音（跟著張力變強）；釣到 `musCatch(稀有度)` 依稀有度奏不同長度的收尾，1.5 秒時印章聲 `SFX.stamp` 跟特效印章同步。
 - 機車 `ride`（🛵 `#rideBtn`，鍵盤 F）：
   - 操作：左手搖桿上推油門、下拉煞車，停下來再拉是倒車，左右轉彎；最快 `CFG.rideSp`。

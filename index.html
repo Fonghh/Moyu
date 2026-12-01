@@ -447,12 +447,19 @@
   /* 畫面上的按鈕也用漁港手帳風格：米白紙面、海藍邊、朱紅重點（原本是深藍金邊，跟視窗兩套風格） */
   #rideBtn, #boxBtn, #homeBtn, #bagBtn { background: var(--paper) !important; border: 2px solid var(--navy) !important; box-shadow: 0 3px 0 var(--navy), 0 5px 12px rgba(0,0,0,.25) !important; }
   #rideBtn.on { background: var(--gold) !important; }
+  #rideBtn canvas { width: 34px; height: 34px; }
+  #rigBtn img.ri { height: 20px; vertical-align: -5px; }
+  /* 下竿鍵：平常是海藍（跟介面同一套），蓄力、上鉤、搏鬥時維持原本的顏色提示 */
+  #actBtn:not(.charge):not(.bite):not(.fight):not(.dim) { background: radial-gradient(circle at 35% 30%, #3a86a8, var(--navy) 70%) !important; border-color: #143f52 !important; box-shadow: 0 4px 0 #143f52, 0 6px 12px rgba(0,0,0,.25) !important; }
   #bagCount { background: var(--red) !important; border-color: var(--paper) !important; }
   #info { background: rgba(251,246,234,.92) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
   #setBtn { background: var(--paper) !important; color: var(--navy) !important; border: 1px solid var(--navy) !important; }
   #rigBtn { background: var(--paper) !important; color: var(--navy) !important; border: 2px solid var(--navy) !important; box-shadow: 0 3px 0 var(--navy) !important; }
   #miniBox { background: var(--paper) !important; border: 1px solid var(--line) !important; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
   #miniBox .mt { color: var(--navy) !important; }
+  /* 搏鬥、拉上岸時：右側按鈕和小地圖淡出（用不到，也不擋魚） */
+  #rideBtn, #boxBtn, #homeBtn, #bagBtn, #rigBtn, #miniBox { transition: opacity .3s; }
+  body.focus #rideBtn, body.focus #boxBtn, body.focus #homeBtn, body.focus #bagBtn, body.focus #rigBtn, body.focus #miniBox { opacity: 0; pointer-events: none; }
   /* 視窗打開時，右邊的按鈕先藏起來 */
   body.dlgon #rideBtn, body.dlgon #boxBtn, body.dlgon #homeBtn, body.dlgon #bagBtn, body.dlgon #rigBtn, body.dlgon #actBtn { visibility: hidden; }
   /* 釣到的那一刻 */
@@ -509,7 +516,7 @@
   <div id="bigcue"></div>
   <div id="flashFx"></div>
   <div id="miniBox" title="地圖"><div class="mt">地圖</div><canvas id="mini"></canvas></div>
-  <button id="rideBtn" title="機車（F）">🛵</button>
+  <button id="rideBtn" title="機車（F）"><canvas id="rideIcon" width="96" height="96"></canvas></button>
   <button id="boxBtn" title="釣具箱"><canvas id="boxIcon" width="12" height="12"></canvas></button>
   <button id="homeBtn" title="回城"><canvas id="homeIcon" width="12" height="12"></canvas></button>
   <button id="bagBtn" title="背包"><canvas id="bagIcon" width="12" height="12"></canvas><span id="bagCount"></span></button>
@@ -1066,11 +1073,17 @@ function fishCanvas(id, scale) {
 }
 
 // 回城、背包按鈕的圖示
-for (const [id, e] of [['homeIcon', '🏠'], ['bagIcon', '🎒'], ['boxIcon', '🧰']]) {
+// 畫面按鈕的圖示：先畫 emoji，Blender 渲染的圖（assets/icons/，tools/blender/icons.py）載好就換掉
+const ICON_IMG = {};
+for (const [id, e, file] of [['homeIcon', '🏠', 'home'], ['bagIcon', '🎒', 'bag'], ['boxIcon', '🧰', 'box'], ['rideIcon', '🛵', 'scooter']]) {
   const c = $(id), x = c.getContext('2d');
   c.width = c.height = 96;
   x.font = `80px ${ITEM_FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 48, 54);
+  const img = new Image();
+  img.onload = () => { const sc = Math.min(88 / img.width, 88 / img.height), w = img.width * sc, h = img.height * sc; x.clearRect(0, 0, 96, 96); x.drawImage(img, (96 - w) / 2, (96 - h) / 2, w, h); };
+  img.src = 'assets/icons/' + file + '.webp';
 }
+for (const k of ['float', 'bottom', 'lure']) { const img = new Image(); img.onload = () => { ICON_IMG[k] = img.src; lastHud = ''; }; img.src = 'assets/icons/' + k + '.webp'; }
 
 // 店員：卡通大頭（hair 頭髮色、shirt 衣服色；廚師戴高帽）
 function drawNpc(kind, pal) {
@@ -1266,7 +1279,7 @@ cvEl.addEventListener('pointercancel', ptrEnd);
 // 下竿／拉竿按鈕：按下觸發，按住收線
 const act = $('actBtn');
 act.addEventListener('pointerdown', e => { e.preventDefault(); act.setPointerCapture(e.pointerId); press(e); });
-const release = e => { holding = false; if (state === 'charge') releaseCharge(e); };
+const release = e => { holding = false; if (strike) doStrike(0, false); if (state === 'charge') releaseCharge(e); };
 act.addEventListener('pointerup', release);
 act.addEventListener('pointercancel', release);
 act.addEventListener('contextmenu', e => e.preventDefault());
@@ -1860,9 +1873,8 @@ function press(e) {
     if (b && (b.ph === 'circle' || b.ph === 'nibble') && gameT - earlyT > 1.5) { earlyT = gameT; toast(b.ph === 'nibble' ? '太早了！魚還在試探，等浮標整個沉下去（再按一次收竿）' : '有魚靠過來了，再等等…（再按一次收竿）'); return; }
     stopFishing('收竿了');
   } else if (state === 'bite') {
-    const be = CFG.biteWin - biteT, q = be >= HOOK.perfect[0] && be <= HOOK.perfect[1] ? 'perfect' : be > HOOK.late ? 'late' : 'good';
-    startFight(); holding = true;
-    if (state === 'fight' && F) hookFx(q);
+    if (e && e.clientY != null) { strike = { y: e.clientY, t: performance.now() }; return; }   // 觸控：等手指往上甩或放開
+    doStrike(900, true);   // 鍵盤：當成一般的挫竿
   } else if (state === 'fight') {
     holding = true;
   }
@@ -1890,14 +1902,33 @@ function pickFish(water, sz) {
   return list[0];
 }
 
+// 挫竿：手指往上甩的速度（px/秒）；0＝只點一下（輕拉）
+let strike = null, rodKick = 0;
+function doStrike(speed, held) {
+  strike = null;
+  if (state !== 'bite') return;
+  const be = CFG.biteWin - biteT;
+  let q = be >= HOOK.perfect[0] && be <= HOOK.perfect[1] ? 'perfect' : be > HOOK.late ? 'late' : 'good';
+  if (!speed && q === 'perfect') q = 'good';   // 只點一下：竿子沒挫起來，鉤得沒那麼深
+  rodKick = speed > 1400 ? 1.2 : speed ? 1 : .55;
+  startFight(); holding = !!held;
+  if (state === 'fight' && F) hookFx(q, speed > 1400);
+  if (!S.tipStrike) { S.tipStrike = 1; saveAll(); setTimeout(() => toast('魚吞餌的時候，手指在拉竿鍵上往上甩＝挫竿；甩得又快又剛好在金圈，鉤得最深'), 1200); }
+}
+act.addEventListener('pointermove', e => {
+  if (!strike) return;
+  const dy = strike.y - e.clientY;
+  if (dy > 26) doStrike(dy / Math.max(16, performance.now() - strike.t) * 1000, true);
+});
 // 揚竿時機：魚吞餌後幾秒內拉（秒）；完美揚竿魚一開始就少一截體力，太慢鉤得淺、張力不穩
 const HOOK = { perfect: [.12, .95], late: 1.7 };
 let hitT = 0, camKick = 0;   // 打擊停頓（秒）、鏡頭往下頓一下
-function hookFx(q) {
-  if (q === 'perfect') { F.stam = .82; F.tens = .3; }
+function hookFx(q, hard) {
+  if (q === 'perfect') { F.stam = hard ? .78 : .82; F.tens = .3; }
   else if (q === 'late') { F.stam = 1; F.tens = .55; F.slack = .6; }
-  hitT = q === 'perfect' ? .12 : .07; camKick = q === 'perfect' ? .07 : .045;
-  SFX.hook(q); bigCue(q === 'perfect' ? '完美揚竿！' : q === 'late' ? '鉤得有點淺…' : '中魚！', q === 'perfect' ? 3 : 1);
+  hitT = q === 'perfect' ? (hard ? .15 : .12) : .07; camKick = q === 'perfect' ? .08 : .045;
+  SFX.hook(q); splash(spot.x, spot.y, q === 'perfect' ? 16 : 9, q === 'perfect' ? 1.4 : 1);
+  bigCue(q === 'perfect' ? (hard ? '重挫！完美中魚' : '完美挫竿！') : q === 'late' ? '鉤得有點淺…' : '中魚！', q === 'perfect' ? 3 : 1);
   if (q === 'perfect') { S.perfect = (S.perfect || 0) + 1; }
   musFight(true);
 }
@@ -3818,7 +3849,7 @@ function updateEnv(dt) {
   const sunC = T1.setRGB(1, .55 + .41 * smoothstep(0, .35, SUN_DIR.y), .3 + .58 * smoothstep(0, .4, SUN_DIR.y));   // 白天的太陽也帶一點暖
   if (SUN_DIR.y > -.02) { sunLight.color.copy(sunC); sunLight.intensity = .95 * smoothstep(-.02, .15, SUN_DIR.y) * (1 - envCloud * .65); }
   else { sunLight.color.setRGB(.6, .7, 1); sunLight.intensity = .18 * (1 - envCloud); }
-  hemi.intensity = .18 + .62 * day * (1 - envCloud * .3) + flash * 3;
+  hemi.intensity = .16 + .5 * day * (1 - envCloud * .3) + flash * 3;   // 有環境反射補光，天光少一點，陰影才有對比
   hemi.color.copy(T2).lerp(C_DAY_HOR, .4);
   hemi.groundColor.setRGB(.69, .61, .49).multiplyScalar(.35 + .65 * day);
   // 天氣：浪的大小、雲的顏色
@@ -5529,6 +5560,7 @@ const fxSprite = (tex, add = true) => {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
   s.visible = false; s.renderOrder = 5; scene.add(s); return s;
 };
+const landLight = new THREE.PointLight(0xfff0d6, 0, 6, 2); scene.add(landLight);
 const hookRing = new THREE.Mesh(new THREE.RingGeometry(.75, .98, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, depthWrite: false }));
 hookRing.visible = false; scene.add(hookRing);
 const biteGlow = fxSprite(glowTex);   // 魚上鉤：浮標閃光
@@ -5825,6 +5857,27 @@ const rainDrop = new Float32Array(RAIN_N * 3);   // 每滴雨相對相機的 x�
 for (let k = 0; k < RAIN_N; k++) { rainDrop[k * 3] = rand(-25, 25); rainDrop[k * 3 + 1] = rand(-3, 14); rainDrop[k * 3 + 2] = rand(-25, 25); }
 
 buildTerrain(); buildTrees(); if (REAL) buildRealTown(); else buildShops();
+// 環境貼圖：天頂藍、地平線暖白、地面暖褐，再加一顆太陽；只做一次（手機負擔很小）
+(function buildEnvMap() {
+  try {
+    const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), g = new THREE.SphereGeometry(10, 32, 16), pos = g.attributes.position, cols = [];
+    const top = new THREE.Color(0x8fb6dc), hor = new THREE.Color(0xeee6d6), gnd = new THREE.Color(0x8c7b62), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 10; c.copy(hor).lerp(y > 0 ? top : gnd, y > 0 ? Math.pow(y, .6) : Math.min(1, -y * 2.5)); cols.push(c.r, c.g, c.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    es.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(.9, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0d0).multiplyScalar(4) }));
+    sun.position.copy(SUN_DIR).multiplyScalar(8); es.add(sun);
+    scene.environment = pm.fromScene(es, .04).texture; pm.dispose();
+  } catch (e) {}
+})();
+const ENV_MATS = new Set(); let envScanT = 0;
+// 每幾秒掃一次場景（模型是背景載的），環境反射強度跟著白天／陰天調
+function updateEnvMats(dt) {
+  if (!scene.environment) return;
+  if ((envScanT -= dt) <= 0) { envScanT = 4; scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.isMeshStandardMaterial) ENV_MATS.add(m); }); }
+  const k = .04 + .1 * envDay * (1 - envCloud * .5);   // 只要一點點反射，太多畫面會泛白
+  for (const m of ENV_MATS) m.envMapIntensity = k;
+}
 depthTex.needsUpdate = true; tintTex.needsUpdate = true;
 
 // ================= 每一幀的 3D 畫面 =================
@@ -5846,6 +5899,7 @@ function render3D(dt) {
   const boat = onBoat();
   if (REAL && frameNo % 2 === 0) updateRealBoats(dt * 2, 180);   // 港裡的漁船跟著浪起伏
   if (REAL) updateLandmarks(dt);
+  updateEnvMats(dt);
   // 腳下地面高度（慢慢跟上，走上坡下坡不會抖）
   const gh = groundH(P.x * TX, P.y * TZ);
   camGround = camGround == null ? gh : camGround + (gh - camGround) * Math.min(1, dt * 8);
@@ -5856,7 +5910,7 @@ function render3D(dt) {
   const rk = ride.on ? clamp(Math.abs(ride.v) / CFG.rideSp, 0, 1) : 0, rumble = ride.on ? Math.sin(gameT * 31) * .006 * (.3 + rk) : 0;
   camera.position.set(P.x * TX, (boat ? WATER_Y + 2.4 : camGround + (ride.on ? (REAL ? 1.58 : CFG.eye * .8) : REAL ? REAL_EYE : CFG.eye)) + walkBob + wave + rumble, P.y * TZ);
   camKick = Math.max(0, camKick - dt * .35); camera.rotation.set(pitch - camKick + (Math.random() - .5) * shake, yaw + (Math.random() - .5) * shake, boat ? Math.sin(gameT * 1.1) * .02 : ride.on ? -ride.st * .09 * rk : 0, 'YXZ');
-  const fov = 70 + rk * 8; if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  const fov = 70 + rk * 8 - (state === 'land' ? 10 : 0);   // 魚拉上來時鏡頭推近 if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   updateScooter(dt, rk); if (REAL) updateParked(dt);
   camera.updateMatrixWorld();
 
@@ -5880,6 +5934,7 @@ function render3D(dt) {
   else if (state === 'fight') { tilt = -.65 - (F.act === 'jump' ? .25 : 0); bend = .04 + F.tens * .32 + F.spike * .4 + Math.sin(gameT * 24) * .015 * (F.act === 'shake' ? 3 : 1); }
   else if (state === 'land') tilt = -.25;
   rodRig.rotation.x += (tilt - rodRig.rotation.x) * Math.min(1, dt * 14);
+  if (rodKick > 0) { rodRig.rotation.x += rodKick * .45 * Math.min(1, dt * 30); rodKick = Math.max(0, rodKick - dt * 5); }   // 挫竿：竿子猛地往上一挑
   rodSegs.forEach(g => { g.rotation.x = -bend; });
   // 竿子左右壓
   const lean = state === 'fight' && F ? -F.rod * .5 : 0;
@@ -6022,6 +6077,9 @@ function render3D(dt) {
   } else fishLine.material.color.setRGB(.95, .95, .95);
   // 引拔：把魚從水裡吊起來，頭朝上掛在線上晃著拉到面前，最後拿在手上
   const held = state === 'land' || (state === 'caught' && catchShow);
+  // 拉上來的魚：從鏡頭這邊打一道暖光（亮邊），稀有度越高越亮
+  landLight.intensity += ((held && fish3d.visible ? 1.2 + (L && L.f ? Math.min(4, L.f.rar || 0) * .35 : 0) : 0) - landLight.intensity) * Math.min(1, dt * 5);
+  if (landLight.intensity > .01) landLight.position.copy(fish3d.position).lerp(camera.position, .45).add(V5.set(.4, .5, 0));
   catchRays.visible = stars.visible = false;
   if (held && L) {
     const front = V3.set(0, -.15, -1.5).applyMatrix4(camera.matrixWorld);
@@ -6181,7 +6239,7 @@ function updateHud() {
   }
   else if ((state === 'cast' || state === 'wait') && spot && spot.rig === 'lure') { btn = 'wait' + (holding ? ' hold' : ''); label = '收線<small>收一收、停一停</small>'; }
   else if (state === 'cast' || state === 'wait') { btn = 'wait'; label = '收竿<small>' + (spot && spot.rig === 'bottom' ? '看竿尖…' : '等魚上鉤…') + '</small>'; }
-  else if (state === 'bite') { btn = 'bite'; label = '拉竿！'; }
+  else if (state === 'bite') { btn = 'bite'; label = '挫竿！<small>往上甩</small>'; }
   else if (state === 'fight') {
     btn = 'fight' + (holding ? ' hold' : ''); label = '收線<small>按住捲線</small>';
     $('fcue').textContent = F.drag ? '嘶——捲線器在出線！' : fightCue(F);
@@ -6197,14 +6255,15 @@ function updateHud() {
   const hh = gameHour(), info = `${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.floor(hh % 1 * 6) * 10).padStart(2, '0')} ${TIDE_NAME[tide().k]}・$${fmtN(S.money)}・${weather.name}` + (nb ? `・加成 ${nb}` : '') + (onBoat() ? `・${BOATS[S.boat - 1].name}` : '');
   $('bang').classList.toggle('on', state === 'bite');
   $('danger').style.opacity = state === 'fight' && F ? clamp((F.tens + F.spike - .62) / .3, 0, 1) : 0;   // 快斷線時畫面邊緣泛紅
-  const rg = RIGS[state === 'walk' || !spot ? rigOf() : spot.rig || 'float'], rigTxt = rg.icon + ' ' + rg.name;
+  const rk = state === 'walk' || !spot ? rigOf() : spot.rig || 'float', rg = RIGS[rk], rigTxt = (ICON_IMG[rk] ? `<img class="ri" src="${ICON_IMG[rk]}">` : rg.icon) + ' ' + rg.name;
   const key = [btn, label, info, bag.length, rigTxt].join('|');
   if (key === lastHud) return;
   lastHud = key;
   act.className = btn; act.innerHTML = label;
+  document.body.classList.toggle('focus', state === 'fight' || state === 'land' || state === 'caught');   // 搏鬥、拉上岸時把畫面留給魚
   $('info').textContent = info;
   $('bagCount').textContent = bag.length || '';
-  $('rigBtn').textContent = rigTxt;
+  $('rigBtn').innerHTML = rigTxt;
 }
 
 // ================= 隱藏模式的報表 =================

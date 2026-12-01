@@ -171,12 +171,12 @@ def croc():   # 史前巨鱷：長吻、背上一排鱗甲、粗尾巴、四隻�
 ITEMS = {'boot': boot, 'boba': boba, 'airpods': airpods, 'ball': ball, 'card': card, 'labubu': plush, 'switch2': switch2, 'iphone': iphone, 'rtx': rtx, 'btc': btc, 'gold': gold, 'octopus': octopus, 'croc': croc}
 VIEW = {'croc': (35, -28), 'octopus': (55, -20), 'gold': (35, -30), 'rtx': (20, -25), 'iphone': (15, -25), 'card': (12, -18), 'switch2': (14, -10), 'btc': (10, -15)}
 
-def render_item(k):
+def render_item(k, W=448, H=224, prefix='item_'):
     reset(); random.seed(5); blib._MATS.clear() if hasattr(blib, '_MATS') else None
     ITEMS[k]()
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 64; sc.cycles.use_denoising = True
-    sc.render.resolution_x, sc.render.resolution_y = 448, 224; sc.render.film_transparent = True
+    sc.render.resolution_x, sc.render.resolution_y = W, H; sc.render.film_transparent = True
     try: sc.view_settings.view_transform = 'Filmic'
     except Exception: pass
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
@@ -201,11 +201,12 @@ def render_item(k):
         for v in o.bound_box: p = inv @ (o.matrix_world @ Vector(v)); xs.append(p.x); ys.append(p.y)
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
     cam.location = cam.matrix_world @ Vector((cx, cy, 0))
-    cam.data.ortho_scale = max(max(xs) - min(xs), (max(ys) - min(ys)) * 2) * 1.12
+    cam.data.ortho_scale = max(max(xs) - min(xs), (max(ys) - min(ys)) * W / H) * 1.12
     for loc, en, sz in (((2, -3, 4), 500, 3), ((-3, -1, 2), 160, 4), ((0, 3, 3), 220, 3)):
         L = bpy.data.objects.new('L', bpy.data.lights.new('L', 'AREA')); sc.collection.objects.link(L); L.data.energy = en * size * size * .25; L.data.size = sz * size * .5
         L.location = cen + Vector(loc) * size * .9; L.rotation_euler = (cen - L.location).to_track_quat('-Z', 'Y').to_euler()
-    sc.render.filepath = OUT + f'item_{k}.png'; bpy.ops.render.render(write_still=True); print('rendered', k)
+    sc.render.filepath = OUT + f'{prefix}{k}.png'; bpy.ops.render.render(write_still=True); print('rendered', k)
 
-for k in (sys.argv[1:] or list(ITEMS)):
-    render_item(k)
+if __name__ == '__main__':
+    for k in (sys.argv[1:] or list(ITEMS)):
+        render_item(k)
