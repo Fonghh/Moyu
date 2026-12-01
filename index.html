@@ -6,6 +6,27 @@
 <meta name="theme-color" content="#217346">
 <title>Q3_銷售報表_final_v3.xlsx</title>
 <style>
+  :root {
+    --paper: #fbf6ea;
+    --paper2: #f3ead6;
+    --paper3: #fffdf6;
+    --ink: #3b3328;
+    --ink2: #7a6a52;
+    --ink3: #9a8b72;
+    --ink4: #6b5d48;
+    --line: #d9ccae;
+    --line2: #e3d6ba;
+    --line3: #eadfca;
+    --navy: #1f5a74;
+    --navy2: #2a6f8c;
+    --red: #b5452e;
+    --red2: #a8402a;
+    --red3: #e0402a;
+    --gold: #ffd34d;
+    --gold2: #ffe066;
+    --gold3: #d89a1a;
+    --sea: #4f8fbf;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
   body {
@@ -281,6 +302,10 @@
   #fight .hpRow { margin-bottom: 2px; }
   #fight .durRow { font-size: 11px; margin: 3px 0 1px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #fIcon { width: 34px; height: 17px; flex: none; }
+  #fight .tenRow { display: flex; align-items: center; gap: 8px; font-size: 11px; margin: 3px 0; }
+  #fight .gauge.ten { height: 10px; overflow: visible; background: linear-gradient(90deg, rgba(255,255,255,.25) 0 10%, rgba(95,224,138,.55) 10% 74%, rgba(255,90,60,.65) 74% 100%); }
+  #fight .gauge.ten i { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 4px #000; transition: left .08s linear; }
+  #fight .gauge.ten i.hi { background: #ff5a3c; } #fight .gauge.ten i.lo { background: #b9c4cc; }
   #fight .gauge { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; position: relative; }
   #fight .gauge.thin { height: 6px; }
   #fight .gauge i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 4px; background: #ffe066; transition: width .15s linear; }
@@ -368,46 +393,46 @@
   #fight .cue { color: #fff; }
   /* ===== 漁港手帳風格：米白紙卡、海藍標題、朱紅和金色重點，魚是照片（所有視窗共用） ===== */
   #dlg.clear { background: rgba(6,20,32,.38); }
-  #dlg.clear .win { background: #fbf6ea; color: #3b3328; border: 1px solid #d9ccae; border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.38); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  #dlg.clear .wt { background: linear-gradient(180deg, #2a6f8c, #1f5a74); color: #fff; border-radius: 13px 13px 0 0; letter-spacing: .08em; }
+  #dlg.clear .win { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.38); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #dlg.clear .wt { background: linear-gradient(180deg, var(--navy2), var(--navy)); color: #fff; border-radius: 13px 13px 0 0; letter-spacing: .08em; }
   #dlg.clear .wt button { color: #fff; }
-  #dlg .wb, #dlg .win { color: #3b3328; }
-  #dlg .sect { color: #a8402a; border-bottom: 1px solid #e3d6ba; letter-spacing: 2px; }
-  #dlg .money { color: #7a6a52; }
-  #dlg .money b, #dlg .bubble b { color: #b5452e; }
-  #dlg .bubble { background: #fff; border: 1px solid #e3d6ba; color: #3b3328; box-shadow: 0 1px 0 #efe5cf; }
-  #dlg .npc canvas { background: radial-gradient(ellipse at 50% 40%, #fffdf6, #efe4cc 75%); border: 1px solid #d9ccae; }
-  #dlg table.xl td, #dlg table.xl th { border-bottom: 1px solid #eadfca; }
-  #dlg table.xl th { color: #9a8b72; }
+  #dlg .wb, #dlg .win { color: var(--ink); }
+  #dlg .sect { color: var(--red2); border-bottom: 1px solid var(--line2); letter-spacing: 2px; }
+  #dlg .money { color: var(--ink2); }
+  #dlg .money b, #dlg .bubble b { color: var(--red); }
+  #dlg .bubble { background: #fff; border: 1px solid var(--line2); color: var(--ink); box-shadow: 0 1px 0 #efe5cf; }
+  #dlg .npc canvas { background: radial-gradient(ellipse at 50% 40%, var(--paper3), #efe4cc 75%); border: 1px solid var(--line); }
+  #dlg table.xl td, #dlg table.xl th { border-bottom: 1px solid var(--line3); }
+  #dlg table.xl th { color: var(--ink3); }
   #dlg table.xl td.desc, #dlg .own, #dlg .empty, #dlg .catch .meta { color: #8b7d66; }
-  #dlg .sbtn, #dlg .okBtn, .tb-eq { background: #1f5a74; color: #fff !important; box-shadow: 0 2px 0 #143c4e; }
-  #dlg .okBtn.alt { background: transparent; color: #1f5a74 !important; border: 1px solid #1f5a74; box-shadow: none; }
+  #dlg .sbtn, #dlg .okBtn, .tb-eq { background: var(--navy); color: #fff !important; box-shadow: 0 2px 0 #143c4e; }
+  #dlg .okBtn.alt { background: transparent; color: var(--navy) !important; border: 1px solid var(--navy); box-shadow: none; }
   #dlg .sbtn:disabled, #dlg .tb-eq:disabled { background: #e7dfcf; color: #a99c85 !important; box-shadow: none; }
-  #dlg .chip { background: #fff; border: 1px solid #e3d6ba; color: #3b3328; }
-  #dlg .chip.on { border-color: #1f5a74; background: #e6f1f5; color: #1f5a74; }
-  #dlg .tabs2 { border-bottom: 1px solid #e3d6ba; }
-  #dlg .tabs2 button { color: #9a8b72; }
-  #dlg .tabs2 button.on { border-bottom: 2px solid #b5452e; color: #b5452e; }
+  #dlg .chip { background: #fff; border: 1px solid var(--line2); color: var(--ink); }
+  #dlg .chip.on { border-color: var(--navy); background: #e6f1f5; color: var(--navy); }
+  #dlg .tabs2 { border-bottom: 1px solid var(--line2); }
+  #dlg .tabs2 button { color: var(--ink3); }
+  #dlg .tabs2 button.on { border-bottom: 2px solid var(--red); color: var(--red); }
   #dlg .up { color: #c0392b; } #dlg .down { color: #2a6fb0; } #dlg .buffs { color: #b86a1c; }
-  #dlg .catch canvas { background: radial-gradient(ellipse at 50% 55%, #fffdf6, #efe4cc 72%); border: 1px solid #e3d6ba; }
-  #dlg .catch .price { color: #b5452e; }
-  #dlg .catch .new { background: #b5452e; color: #fff; }
-  #dlg .reel { background: #fff; border: 2px solid #1f5a74; }
-  .tb-cell { background: radial-gradient(ellipse at 50% 45%, #fffdf6, #f1e8d4 78%); border: 1px solid #e3d6ba; color: #3b3328; box-shadow: 0 1px 0 #e6dbc3; }
-  .tb-cell.sel { border-color: #1f5a74; box-shadow: inset 0 0 0 1px #1f5a74, 0 2px 6px rgba(31,90,116,.25); }
-  .tb-cnt { color: #3b3328; text-shadow: none; }
-  .tb-price { color: #b5452e; text-shadow: none; }
+  #dlg .catch canvas { background: radial-gradient(ellipse at 50% 55%, var(--paper3), #efe4cc 72%); border: 1px solid var(--line2); }
+  #dlg .catch .price { color: var(--red); }
+  #dlg .catch .new { background: var(--red); color: #fff; }
+  #dlg .reel { background: #fff; border: 2px solid var(--navy); }
+  .tb-cell { background: radial-gradient(ellipse at 50% 45%, var(--paper3), #f1e8d4 78%); border: 1px solid var(--line2); color: var(--ink); box-shadow: 0 1px 0 #e6dbc3; }
+  .tb-cell.sel { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy), 0 2px 6px rgba(31,90,116,.25); }
+  .tb-cnt { color: var(--ink); text-shadow: none; }
+  .tb-price { color: var(--red); text-shadow: none; }
   .tb-hot { text-shadow: none; }
-  .tb-own { background: #efe6d3; color: #6b5d48; }
-  .tb-card { border-top: 1px solid #e3d6ba; }
-  .tb-story { color: #6b5d48; }
-  .tb-slot { background: radial-gradient(ellipse at 50% 50%, #fffdf6, #f3ead6 78%); border: 1px solid #e3d6ba; }
-  .tb-slot.on { border-color: #1f5a74; box-shadow: inset 0 0 0 1px #1f5a74; background: #eaf3f6; }
-  .tb-quest { background: #fff; border: 1px solid #e3d6ba; }
-  .tb-face { background: #f3ead6; }
-  .tb-qm b { color: #a8402a; } .tb-qr { color: #2f8a4a; }
-  #dlg .bigmap, #dlg canvas.tankC { border-color: #d9ccae; }
-  #dlg .pos { color: #b5452e; }
+  .tb-own { background: #efe6d3; color: var(--ink4); }
+  .tb-card { border-top: 1px solid var(--line2); }
+  .tb-story { color: var(--ink4); }
+  .tb-slot { background: radial-gradient(ellipse at 50% 50%, var(--paper3), var(--paper2) 78%); border: 1px solid var(--line2); }
+  .tb-slot.on { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); background: #eaf3f6; }
+  .tb-quest { background: #fff; border: 1px solid var(--line2); }
+  .tb-face { background: var(--paper2); }
+  .tb-qm b { color: var(--red2); } .tb-qr { color: #2f8a4a; }
+  #dlg .bigmap, #dlg canvas.tankC { border-color: var(--line); }
+  #dlg .pos { color: var(--red); }
   .tb-credit { margin-top: 6px; font-size: 10px; opacity: .55; text-align: right; }
   /* 物品卡片：價格左上、數量右上、名稱在下面；稀有的有彩色邊框 */
   #dlg .tb-cell { padding-top: 18px; }
@@ -419,6 +444,15 @@
   #dlg .tb-cell.rar.sel { box-shadow: inset 0 0 0 2px var(--rc), 0 0 12px -2px var(--rc); }
   #dlg .chips.dexk { margin: 6px 0 2px; }
   #dlg .dexv { font-size: 12px; margin: 2px 0 6px; }
+  /* 畫面上的按鈕也用漁港手帳風格：米白紙面、海藍邊、朱紅重點（原本是深藍金邊，跟視窗兩套風格） */
+  #rideBtn, #boxBtn, #homeBtn, #bagBtn { background: var(--paper) !important; border: 2px solid var(--navy) !important; box-shadow: 0 3px 0 var(--navy), 0 5px 12px rgba(0,0,0,.25) !important; }
+  #rideBtn.on { background: var(--gold) !important; }
+  #bagCount { background: var(--red) !important; border-color: var(--paper) !important; }
+  #info { background: rgba(251,246,234,.92) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+  #setBtn { background: var(--paper) !important; color: var(--navy) !important; border: 1px solid var(--navy) !important; }
+  #rigBtn { background: var(--paper) !important; color: var(--navy) !important; border: 2px solid var(--navy) !important; box-shadow: 0 3px 0 var(--navy) !important; }
+  #miniBox { background: var(--paper) !important; border: 1px solid var(--line) !important; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  #miniBox .mt { color: var(--navy) !important; }
   /* 視窗打開時，右邊的按鈕先藏起來 */
   body.dlgon #rideBtn, body.dlgon #boxBtn, body.dlgon #homeBtn, body.dlgon #bagBtn, body.dlgon #rigBtn, body.dlgon #actBtn { visibility: hidden; }
   /* 釣到的那一刻 */
@@ -435,15 +469,15 @@
   .cfx-fish::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.85) 50%, transparent 62%) -150% 0 / 60% 100% no-repeat;
     -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; animation: cfxShine 1.4s ease-in-out .7s 2; }
   .cfx-ruler { width: min(80vw, 480px); height: 14px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.85) 0 1px, transparent 1px 10px) bottom / 100% 6px no-repeat, rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.5); position: relative; overflow: hidden; }
-  .cfx-ruler i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #ffe066, var(--rc)); opacity: .9; }
+  .cfx-ruler i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, var(--gold2), var(--rc)); opacity: .9; }
   .cfx-len { font-size: 15px; letter-spacing: 1px; text-shadow: 0 1px 3px #000; } .cfx-len b { font-size: 30px; font-variant-numeric: tabular-nums; }
-  .cfx-price { font-size: 30px; font-weight: 800; color: #ffe066; text-shadow: 0 2px 6px #000; }
+  .cfx-price { font-size: 30px; font-weight: 800; color: var(--gold2); text-shadow: 0 2px 6px #000; }
   .cfx-name { font-size: 28px; font-weight: 900; letter-spacing: 3px; text-shadow: 0 2px 8px #000; display: flex; align-items: baseline; gap: 10px; animation: cfxUp .5s ease-out .5s both; }
-  .cfx-name em { font-style: normal; color: #ffd34d; font-size: 18px; letter-spacing: 2px; }
+  .cfx-name em { font-style: normal; color: var(--gold); font-size: 18px; letter-spacing: 2px; }
   .cfx-name small { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--rc); letter-spacing: 1px; }
-  .cfx-stamp { position: absolute; top: 18%; right: 9%; padding: 6px 14px; border: 3px solid #e0402a; color: #e0402a; font-size: 26px; font-weight: 900; letter-spacing: 4px; border-radius: 8px;
+  .cfx-stamp { position: absolute; top: 18%; right: 9%; padding: 6px 14px; border: 3px solid var(--red3); color: var(--red3); font-size: 26px; font-weight: 900; letter-spacing: 4px; border-radius: 8px;
     background: rgba(255,248,235,.92); transform: rotate(-12deg); animation: cfxStamp .45s cubic-bezier(.2,1.8,.4,1) 1.5s both; }
-  .cfx-stamp.rec { border-color: #d89a1a; color: #c07a00; }
+  .cfx-stamp.rec { border-color: var(--gold3); color: #c07a00; }
   .cfx-tip { position: absolute; bottom: 9%; font-size: 12px; opacity: .7; animation: cfxIn .4s 2s both; }
   .cfx-sp { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 3px var(--rc); opacity: 0; animation: cfxTw 1.6s ease-in-out infinite; }
   @keyframes cfxIn { from { opacity: 0; } }
@@ -466,6 +500,7 @@
   <div id="hud"><button id="logo" title="Excel">X</button><span id="info"></span><button id="setBtn" title="設定">⚙</button></div>
   <div id="fight">
     <div class="hpRow"><canvas id="fIcon" width="112" height="56"></canvas><div class="gauge"><i id="fHp"></i></div></div>
+    <div class="tenRow"><span>張力</span><div class="gauge ten"><i id="fTen"></i></div></div>
     <div class="cue" id="fcue"></div>
     <div class="durRow"><span id="fLineName"></span><div class="gauge thin"><i id="fDur"></i></div><span id="fDurN"></span></div>
     <div class="meta"><span id="fline"></span>・<span id="flv"></span></div>
@@ -1091,7 +1126,7 @@ try { const raw = localStorage.getItem('moyu.save'); if (raw) { Object.assign(S,
 if (!BAIT_BY[S.bait] && !(LURE_BY[S.bait] && S.lures[S.bait])) S.bait = 'bread';
 function addDex(b) { const d = S.dex[b.id] || (S.dex[b.id] = { n: 0, max: 0 }); d.n++; d.max = Math.max(d.max, b.size); }
 if (!hadSave) bag.forEach(addDex);   // 舊存檔：用背包補圖鑑
-S.opt = Object.assign({ sound: true, motion: false }, S.opt);
+S.opt = Object.assign({ sound: true, motion: false, vib: true, music: true }, S.opt);
 S.log = S.log || {};   // 釣魚筆記
 S.opt.rig = S.opt.rig || 'float';   // 浮釣 / 沉底
 S.tank = (S.tank || []).filter(b => FISH_BY[b.id]);   // 水族箱裡的魚   // 設定：音效、體感拋竿
@@ -1825,7 +1860,9 @@ function press(e) {
     if (b && (b.ph === 'circle' || b.ph === 'nibble') && gameT - earlyT > 1.5) { earlyT = gameT; toast(b.ph === 'nibble' ? '太早了！魚還在試探，等浮標整個沉下去（再按一次收竿）' : '有魚靠過來了，再等等…（再按一次收竿）'); return; }
     stopFishing('收竿了');
   } else if (state === 'bite') {
+    const be = CFG.biteWin - biteT, q = be >= HOOK.perfect[0] && be <= HOOK.perfect[1] ? 'perfect' : be > HOOK.late ? 'late' : 'good';
     startFight(); holding = true;
+    if (state === 'fight' && F) hookFx(q);
   } else if (state === 'fight') {
     holding = true;
   }
@@ -1853,6 +1890,17 @@ function pickFish(water, sz) {
   return list[0];
 }
 
+// 揚竿時機：魚吞餌後幾秒內拉（秒）；完美揚竿魚一開始就少一截體力，太慢鉤得淺、張力不穩
+const HOOK = { perfect: [.12, .95], late: 1.7 };
+let hitT = 0, camKick = 0;   // 打擊停頓（秒）、鏡頭往下頓一下
+function hookFx(q) {
+  if (q === 'perfect') { F.stam = .82; F.tens = .3; }
+  else if (q === 'late') { F.stam = 1; F.tens = .55; F.slack = .6; }
+  hitT = q === 'perfect' ? .12 : .07; camKick = q === 'perfect' ? .07 : .045;
+  SFX.hook(q); bigCue(q === 'perfect' ? '完美揚竿！' : q === 'late' ? '鉤得有點淺…' : '中魚！', q === 'perfect' ? 3 : 1);
+  if (q === 'perfect') { S.perfect = (S.perfect || 0) + 1; }
+  musFight(true);
+}
 function startFight() {
   const fish = spot.shadow, sz = fish ? fish.sz : 1;
   if (fish) removeShadow(fish);
@@ -1894,6 +1942,7 @@ function loseLure() {
 function endFight(ok, msg) {
   $('fight').classList.remove('on');
   holding = false;
+  musFight(false);
   if (!ok) { state = 'walk'; F = null; toast(msg); if (msg && msg.startsWith('啪')) SFX.snap(); return; }
   SFX.catch();
   const item = { id: F.f.id, size: F.size, t: Date.now() };
@@ -2339,6 +2388,7 @@ function fishCard(f, o = {}) {
 // 釣到的那一刻：全螢幕的特效（光芒、魚的照片彈出來、量尺量長度、稀有度星星、新魚種印章），點一下或兩秒半後跳出結果卡
 function showCatch(f, size, isNew, where, item) {
   if (f.junk) return showCatchCard(f, size, isNew, where, item);
+  musCatch(f.special ? 2 : f.mutant ? 4 : f.rar); haptic(f.rar >= 3 ? [40, 60, 40, 60, 160] : [30, 50, 90]);
   const r = f.special ? 5 : f.mutant ? 6 : f.rar, dx = S.dex[f.id], rec = !isNew && dx && dx.n > 1 && dx.max === size && !f.special;
   const fx = el('div'); fx.id = 'catchFx'; fx.style.setProperty('--rc', RAR[r].color);
   if (r >= 2) fx.classList.add('big');
@@ -2667,7 +2717,8 @@ function restBody(d) {
 }
 
 // ---- 地圖：卡通配色、店名、目前位置 ----
-const MAP_COL = { [T.GRASS]: '#86cf4e', [T.FOREST]: '#3f8f35', [T.SAND]: '#f4dc8e', [T.PATH]: '#e2cfa4', [T.DOCK]: '#c9a26b', [T.POND]: '#4cc3b6', [T.RIVER]: '#3aa8dc', [T.SEA]: '#2a8fd6', [T.DEEP]: '#1a5fae', [T.FAR]: '#0e3b84', [T.SHOP_T]: '#2f7fd0', [T.SHOP_M]: '#3a9a5c', [T.SHOP_R]: '#d9483b', [T.SHOP_G]: '#8a4fd0', [T.QUAY]: '#c8c8c8', [T.BLDG]: '#9c6b55' };
+// 小地圖跟 3D 場景同色系（店家維持鮮明好找）
+const MAP_COL = { [T.GRASS]: '#a3b97c', [T.FOREST]: '#6f8f5a', [T.SAND]: '#eadba9', [T.PATH]: '#ddd0b6', [T.DOCK]: '#c4a47a', [T.POND]: '#6fb0a6', [T.RIVER]: '#62a2c2', [T.SEA]: '#4f8fbf', [T.DEEP]: '#38709e', [T.FAR]: '#26527e', [T.SHOP_T]: '#2f7fd0', [T.SHOP_M]: '#3a9a5c', [T.SHOP_R]: '#d9483b', [T.SHOP_G]: '#8a4fd0', [T.QUAY]: '#cfc8bb', [T.BLDG]: '#b38d76' };
 function openMap() {
   if (boss || state === 'fight' || state === 'bite') return;
   const d = el('div');
@@ -3339,7 +3390,8 @@ function applyQuality() {
   resize();
 }
 function watchFps(rawDt) {
-  if (rawDt > .25) return;   // 切到背景再回來的那一幀不算
+  if (rawDt > 1) return;   // 切到背景再回來的那一幀不算（很慢的手機每幀 0.3 秒也要算進去，才會降畫質）
+  rawDt = Math.min(rawDt, .25);
   qSum += rawDt; qN++;
   if (qSum < 2) return;
   const avg = qSum / qN; qSum = qN = 0;
@@ -5477,6 +5529,8 @@ const fxSprite = (tex, add = true) => {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
   s.visible = false; s.renderOrder = 5; scene.add(s); return s;
 };
+const hookRing = new THREE.Mesh(new THREE.RingGeometry(.75, .98, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, depthWrite: false }));
+hookRing.visible = false; scene.add(hookRing);
 const biteGlow = fxSprite(glowTex);   // 魚上鉤：浮標閃光
 const catchRays = fxSprite(raysTex);  // 釣到：魚背後的放射光
 const STAR_N = 18;
@@ -5801,7 +5855,7 @@ function render3D(dt) {
   const shake = state === 'fight' && F ? (.004 + F.tens * .01 + F.spike * .05) * (1 + (F.lv - 1) * .3) : 0;
   const rk = ride.on ? clamp(Math.abs(ride.v) / CFG.rideSp, 0, 1) : 0, rumble = ride.on ? Math.sin(gameT * 31) * .006 * (.3 + rk) : 0;
   camera.position.set(P.x * TX, (boat ? WATER_Y + 2.4 : camGround + (ride.on ? (REAL ? 1.58 : CFG.eye * .8) : REAL ? REAL_EYE : CFG.eye)) + walkBob + wave + rumble, P.y * TZ);
-  camera.rotation.set(pitch + (Math.random() - .5) * shake, yaw + (Math.random() - .5) * shake, boat ? Math.sin(gameT * 1.1) * .02 : ride.on ? -ride.st * .09 * rk : 0, 'YXZ');
+  camKick = Math.max(0, camKick - dt * .35); camera.rotation.set(pitch - camKick + (Math.random() - .5) * shake, yaw + (Math.random() - .5) * shake, boat ? Math.sin(gameT * 1.1) * .02 : ride.on ? -ride.st * .09 * rk : 0, 'YXZ');
   const fov = 70 + rk * 8; if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   updateScooter(dt, rk); if (REAL) updateParked(dt);
   camera.updateMatrixWorld();
@@ -5857,6 +5911,18 @@ function render3D(dt) {
     if (rigNow === 'float' && state === 'wait' && Math.random() < dt * .45) addRipple(tackle.position.x, tackle.position.z, .22);
     if (rigNow === 'lure' && holding && state === 'wait' && Math.random() < dt * 2) addRipple(tackle.position.x, tackle.position.z, .12);
     if (rigNow !== 'bottom' && state === 'bite' && Math.random() < dt * 5) addRipple(tackle.position.x, tackle.position.z, .6);
+  }
+  // 揚竿時機的光圈：魚在試探＝綠（快到了），吞餌後的完美時機＝金（現在拉），之後轉橘、變淡
+  {
+    const bs = spot && spot.shadow && spot.shadow.bs, be = CFG.biteWin - biteT;
+    let col = 0, a = 0, sc = 1;
+    if (state === 'wait' && bs && (bs.ph === 'nibble' || bs.ph === 'decide')) { col = 0x5fe08a; a = .55; sc = .9 + Math.sin(gameT * 6) * .08; }
+    else if (state === 'bite') {
+      if (be < HOOK.perfect[1]) { col = 0xffd34d; a = .95; sc = 1.15 + Math.abs(Math.sin(gameT * 10)) * .25; }
+      else { col = 0xff8a3d; a = clamp(biteT / (CFG.biteWin - HOOK.perfect[1]), .15, .7); sc = 1.3; }
+    }
+    hookRing.visible = a > 0 && !!tackle.visible;
+    if (hookRing.visible) { hookRing.material.color.setHex(col); hookRing.material.opacity = a; hookRing.position.set(tackle.position.x, waterH(tackle.position.x, tackle.position.z) + .04, tackle.position.z); hookRing.scale.setScalar(sc); }
   }
   // 魚上鉤：浮標一閃一閃的光
   biteGlow.visible = state === 'bite' && rigNow === 'float';
@@ -6121,6 +6187,7 @@ function updateHud() {
     $('fcue').textContent = F.drag ? '嘶——捲線器在出線！' : fightCue(F);
     $('fline').textContent = `出線 ${F.d.toFixed(1)} m`;
     $('fHp').style.width = (F.stam * 100).toFixed(1) + '%';   // 魚的體力
+    const tn = clamp(F.tens + F.spike, 0, 1); $('fTen').style.left = (tn * 100).toFixed(1) + '%'; $('fTen').className = tn > FIGHT.drag ? 'hi' : tn < .1 ? 'lo' : '';
     const hp = F.hp == null ? 1 : F.hp / F.hpMax;
     $('fDur').style.width = (hp * 100).toFixed(1) + '%';
     $('fDur').style.background = hp > .5 ? '#7ee081' : hp > .25 ? '#ffc94d' : '#ff6b6b';
@@ -6183,7 +6250,7 @@ function fxFlash(a) {
 function bigCue(text, lv) {
   const e = $('bigcue'); e.textContent = text; e.className = '';
   void e.offsetWidth; e.className = 'on' + (lv >= 5 ? ' lv5' : '');
-  if (navigator.vibrate) navigator.vibrate(lv >= 5 ? [60, 40, 90] : 50);
+  haptic(lv >= 5 ? [60, 40, 90] : [50]);
 }
 
 // ================= 聲音：全部用 Web Audio 即時合成，不用音檔 =================
@@ -6227,6 +6294,8 @@ function tone(freq, dur, vol, type = 'sine', when = 0, f1) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
   o.connect(g); g.connect(SND.master); o.start(t); o.stop(t + dur + .02);
 }
+// 震動：每種動作一個節奏（Android 有感；iOS Safari 不支援 vibrate，由音效接手）
+function haptic(pat) { if (!S.opt.vib || !pat) return; try { navigator.vibrate && navigator.vibrate(pat); } catch (e) {} }
 const SFX = {
   whoosh: pw => noiseHit('bandpass', 500, 2400 + pw * 1500, .3 + pw * .25, .25 + pw * .2, 1.4),
   plop: () => { tone(320, .12, .18, 'sine', 0, 120); noiseHit('lowpass', 1400, 300, .25, .15); },
@@ -6240,9 +6309,85 @@ const SFX = {
   catch: () => [523, 659, 784, 1047].forEach((f, k) => tone(f, .35, .16, 'triangle', k * .09)),
   click: () => tone(1400, .03, .06, 'square'),
   coin: () => { tone(988, .08, .12, 'square'); tone(1319, .25, .12, 'square', .07); },
+  hook: q => { tone(150, .18, .34, 'sine', 0, 55); noiseHit('highpass', 2600, 900, .09, .16); if (q === 'perfect') tone(1568, .22, .07, 'triangle', .04); },   // 揚竿中魚：低沉的「咚」＋竿子劃破空氣
+  stamp: () => { tone(120, .22, .3, 'sine', 0, 60); noiseHit('lowpass', 700, 150, .18, .2); },   // 印章蓋下去
 };
+// 每個音效配一個震動節奏
+for (const [k, pat] of Object.entries({ nibble: [10], bite: [35, 45, 70], hook: [70], snap: [160, 60, 200], plop: [8] })) {
+  const f = SFX[k]; SFX[k] = (...a) => { f(...a); haptic(pat); };
+}
+// ---- 音樂：D 大調五聲音階，I–vi–IV–V；平常輕撥弦＋鋪底和弦，搏鬥加入大鼓、腳踏鈸、低音（跟著張力變強） ----
+const MUS = { g: null, next: 0, step: 0, chord: 0, last: 74, fightK: 0 };
+const MUS_CH = [[50, 54, 57], [47, 50, 54], [43, 47, 50], [45, 49, 52]];   // D、Bm、G、A
+const PENTA = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86];
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function musInit() {
+  const c = SND.ctx; if (!c || MUS.g) return;
+  MUS.g = c.createGain(); MUS.g.gain.value = 0; MUS.g.connect(SND.master);
+  MUS.calm = c.createGain(); MUS.calm.connect(MUS.g); MUS.fight = c.createGain(); MUS.fight.gain.value = 0; MUS.fight.connect(MUS.g);
+  const dl = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter();   // 簡單的回聲，讓撥弦有空間感
+  dl.delayTime.value = .36; fb.gain.value = .3; lp.type = 'lowpass'; lp.frequency.value = 1800;
+  MUS.calm.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(MUS.g);
+  MUS.next = c.currentTime + .2;
+}
+function mNote(dest, f, t, dur, vol, type = 'triangle', att = .005) {
+  const c = SND.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05);
+}
+function mHat(t, vol) {
+  const c = SND.ctx, src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = SND.noise; fl.type = 'highpass'; fl.frequency.value = 6500;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0005, t + .05);
+  src.connect(fl); fl.connect(g); g.connect(MUS.fight); src.start(t, Math.random()); src.stop(t + .07);
+}
+function musFight(on) { MUS.fightOn = on; }
+// 釣到的收尾：稀有度越高，琶音越長、和弦越亮（跟釣到特效的印章同步）
+function musCatch(r) {
+  const c = SND.ctx; if (!c || !S.opt.sound) return;
+  musInit(); const t = c.currentTime + .05, dest = MUS.g || SND.master, ch = [62, 66, 69, 74, 78, 81, 86, 90];
+  const n = 4 + Math.min(4, Math.max(0, r));
+  for (let k = 0; k < n; k++) mNote(dest, mtof(ch[k]), t + k * .085, .5, .07, 'triangle');
+  const ct = t + n * .085;
+  for (const m of r >= 2 ? [62, 69, 74, 78] : [62, 69, 74]) mNote(dest, mtof(m), ct, r >= 3 ? 2.2 : 1.2, r >= 3 ? .06 : .045, 'sine', .02);
+  if (r >= 3) for (let k = 0; k < 6; k++) mNote(dest, mtof(93 + (k % 3) * 2), ct + .2 + k * .07, .3, .025, 'sine');   // 稀有以上：閃亮的高音
+  MUS.duckT = c.currentTime + 3;
+  setTimeout(() => SFX.stamp(), 1500);   // 印章蓋下去的那一刻
+}
+function updateMusic(dt) {
+  const c = SND.ctx; if (!c) return;
+  if (!S.opt.music || !S.opt.sound) { if (MUS.g) MUS.g.gain.setTargetAtTime(0, c.currentTime, .3); return; }
+  musInit();
+  const t = c.currentTime, fighting = state === 'fight' || state === 'bite', duck = MUS.duckT && t < MUS.duckT;
+  MUS.fightK += ((fighting ? 1 : 0) - MUS.fightK) * Math.min(1, dt * 1.5);
+  const night = 1 - envDay;
+  MUS.g.gain.setTargetAtTime(duck ? .25 : .55, t, .4);
+  MUS.calm.gain.setTargetAtTime((1 - MUS.fightK * .75) * (weather.severe ? .4 : 1) * (1 - night * .35), t, .5);
+  MUS.fight.gain.setTargetAtTime(MUS.fightK * (.55 + (F ? clamp(F.tens, 0, 1) * .6 : .2)), t, .2);
+  const bpm = fighting ? 112 : 80, st = 60 / bpm / 2;   // 八分音符
+  while (MUS.next < t + .3) {
+    const tt = MUS.next, i = MUS.step % 16, ch = MUS_CH[MUS.chord];
+    if (i === 0) for (const m of ch) mNote(MUS.calm, mtof(m + 12), tt, st * 16, .022, 'sine', .6);   // 鋪底和弦
+    if (i % 4 === 0) mNote(MUS.calm, mtof(ch[0]), tt, st * 3, .05, 'triangle');                       // 低音
+    const pr = (i % 2 === 0 ? .5 : .15) * (1 - night * .4);
+    if (Math.random() < pr) {   // 旋律：五聲音階裡隨機走一兩步，和弦音比較常出現
+      let k = PENTA.indexOf(MUS.last); if (k < 0) k = 5;
+      k = clamp(k + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)], 0, PENTA.length - 1); MUS.last = PENTA[k];
+      mNote(MUS.calm, mtof(MUS.last), tt, st * 3.5, .045, 'triangle');
+    }
+    if (MUS.fightK > .05) {   // 搏鬥：大鼓、腳踏鈸、低音
+      if (i % 4 === 0) mNote(MUS.fight, 110, tt, .2, .22, 'sine'), mNote(MUS.fight, 55, tt + .01, .18, .2, 'sine');
+      mHat(tt, i % 2 ? .05 : .025);
+      if (i % 2 === 0) mNote(MUS.fight, mtof(ch[0] - 12), tt, st * .9, .07, 'sawtooth');
+    }
+    MUS.next += st; MUS.step++;
+    if (MUS.step % 16 === 0) MUS.chord = (MUS.chord + 1) % 4;
+  }
+}
 // 每幀：環境音的大小、捲線器聲、洩線聲、蟲鳴
 function updateSound(dt) {
+  updateMusic(dt);
   const c = SND.ctx; if (!c) return;
   const t = c.currentTime, nearWater = state !== 'walk' || onBoat() || TILES[tileAt(Math.floor(P.x + 2), Math.floor(P.y))].water || TILES[tileAt(Math.floor(P.x - 2), Math.floor(P.y))].water;
   const swell = .7 + .3 * Math.sin(waveT * .5) * Math.sin(waveT * .23 + 1);
@@ -6289,6 +6434,8 @@ function openSettings() {
     b.onclick = toggle; c.appendChild(b); d.appendChild(c);
   };
   row('音效', '海浪、風雨、捲線器、水花，全部即時合成', S.opt.sound, () => { S.opt.sound = !S.opt.sound; saveAll(); sndInit(); sndSet(); openSettings(); });
+  row('音樂', '平常是海港的輕音樂，搏鬥時加入鼓點，釣到時依稀有度奏出不同的收尾', S.opt.music, () => { S.opt.music = !S.opt.music; saveAll(); sndInit(); openSettings(); });
+  row('震動', '上鉤、揚竿、斷線、釣到各有不同的震動（Android；iPhone 沒有震動，改由音效提示）', S.opt.vib, () => { S.opt.vib = !S.opt.vib; saveAll(); haptic([30]); openSettings(); });
   row('體感拋竿', '按一下下竿鍵，再真的揮動手機拋出去（iPhone 會先問要不要允許）', S.opt.motion, async () => {
     if (!S.opt.motion) { const ok = await askMotion(); if (!ok) { toast('沒有允許動作感應，沒辦法用體感拋竿'); return; } }
     S.opt.motion = !S.opt.motion; saveAll(); openSettings();
@@ -6307,7 +6454,7 @@ applyQuality();
 let lastT = performance.now();
 function frame(now) {
   const raw = (now - lastT) / 1000; lastT = now;
-  const dt = Math.min(0.05, raw) * (slowT > 0 ? .3 : 1); slowT -= Math.min(raw, .1);   // 慢動作時時間變慢
+  const dt = hitT > 0 ? 0 : Math.min(0.05, raw) * (slowT > 0 ? .3 : 1); slowT -= Math.min(raw, .1); hitT -= Math.min(raw, .1);   // 慢動作時時間變慢；打擊停頓時整個停住一下
   if (!boss) {
     watchFps(raw);
     if (!$('dlg').classList.contains('on')) update(dt);
