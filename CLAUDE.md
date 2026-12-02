@@ -53,7 +53,9 @@
 - 樹、灌木、花、石頭用 `chunked()` 分塊的 InstancedMesh，遠的區塊用 `updateLod()` 關掉描邊和小花。
 - 順暢度：`QUALITY` 畫質等級，`watchFps()` 依實際幀率自動調整解析度、陰影、描邊。
 - 特效：`splashRing()` 水花波紋、`biteGlow` 上鉤閃光、`catchRays`／`stars` 釣到時的放射光和星星。
-- 操作：觸控左半邊搖桿 `joy`、右半邊轉頭 `look`（`yaw`／`pitch`）；電腦 WASD、方向鍵、滑鼠拖曳。拋竿方向就是視線方向。
+- 操作：觸控只有左下角是搖桿 `joy`（畫面左半、下方 `CFG.joyZoneH` 高度；底座 `#joyBase` 平常半透明停在左下，按在附近以底座為中心），其他地方都是轉頭 `look`（`yaw`／`pitch`）；電腦 WASD、方向鍵、滑鼠拖曳。拋竿方向就是視線方向。
+- 碰撞：`pushOut(x, z, r)` 把圓推出房子外（卡在牆裡也會推出來），`moveBody()` 先推離房子再照格子 `tileFree()` 檢查，走路、騎車都沿著牆滑，不會卡住。
+- 載入畫面 `#boot`＋`renderer.compile()` 熱身，蓋好才進場。
 - 店面是房子（不能走進去），撞到門 `shopTouch` 就打開商店。
 - 隱藏模式的報表 `drawSheet()`（`cellText()` 產生假資料）；右上角小地圖 `#miniBox`（卡通配色 `MAP_COL`），點擊 `openMap()` 放大。
 - 介面統一風格（跟釣具箱一樣）：外觀由樣式表最後的「漁港手帳風格」決定（釣具箱維持半透明深藍 `#dlg.clear`）；共用元件 `gridCell()`／`tbGrid()` 格子、`fishCard()` 魚的說明卡（出沒、愛吃、力量、小故事 `FISH_STORY`）、`fishSil()` 剪影。背包（漁獲／料理／圖鑑）、釣具行（分類 `shopItems()`）、魚市場、餐廳（委託卡片、料理預覽 `DISH_STORY`）、拉霸、地圖、提示都用這套。新畫面也要照這個風格做。
@@ -98,8 +100,11 @@
 - 環境光反射：開頭用天空漸層＋太陽做一張環境貼圖（`scene.environment`），`updateEnvMats()` 每 4 秒掃一次材質、強度跟著白天陰天（很低，太高畫面會泛白）；天光 `hemi` 相對調低保留陰影對比。下竿鍵平常是海藍色。
 - 音樂 `MUS`／`updateMusic()`（`S.opt.music`）：Web Audio 即時合成，D 大調五聲音階 I–vi–IV–V；平常撥弦＋鋪底和弦（晚上、暴風雨變小聲），搏鬥加大鼓、腳踏鈸、低音（跟著張力變強）；釣到 `musCatch(稀有度)` 依稀有度奏不同長度的收尾，1.5 秒時印章聲 `SFX.stamp` 跟特效印章同步。
 - 機車 `ride`（🛵 `#rideBtn`，鍵盤 F）：
-  - 操作：左手搖桿上推油門、下拉煞車，停下來再拉是倒車，左右轉彎；最快 `CFG.rideSp`。
-  - 碰撞跟走路一樣，不能下水；騎到店門口會自動停車進店；按下竿也會先停車。
+  - 操作：左下搖桿上推油門、下拉煞車，停下來再拉是倒車，左右轉彎；最快 `CFG.rideSp`（約 70 公里）。騎車時右下大按鈕是「甩尾」（按住＝手煞車 `ride.hb`），上下車用 🛵。
+  - 物理：速度是向量 `ride.vx/vz`，車頭方向和前進方向分開；平常側向抓地力強，甩尾時抓地力小、車尾滑出去；甩尾 0.5 秒以上、角度夠，放開給加速 `ride.boostT`（`ride.drift` 記分，`S.driftBest`）。輪胎煙 `addSmoke()`、胎痕 `addSkid()`（`skidMesh` 700 條循環）、輪胎摩擦聲 `SND.tire`。
+  - 視角：`toggleCam()`（`#camBtn`，鍵盤 V）第一人稱／車後視角 `ride.cam3`（鏡頭用 `pushOut` 不穿牆），甩尾時鏡頭 `ride.camYaw` 慢一點跟上。
+  - 碰撞：車身半徑 0.5＋車頭；撞牆把往牆裡的速度拿掉、沿牆滑，正面撞太快彈回一點；不能下水；騎到店門口自動停車進店。
+  - 繞港計時賽 `RACE`：`buildRace()` 從出生點附近最寬的路沿真實道路串約 700 公尺，每 55 公尺一個檢查點、到底折返；騎過起點拱門開始計時，`raceCheck()`／`updateRace()`、上方計時 `#raceHud`、箭頭 `#raceArrow`、小地圖紅點；完成給獎金，最佳紀錄 `S.raceBest`；比賽中放搏鬥鼓點音樂。
   - 模型：`tools/blender/scooter.py`（復古速克達，`PART=paint/rest` 分兩個 glb 匯出），載好後 `useScooterModel()` 換上薄荷綠的那台。
   - 畫面：`rideStep()` 移動，`updateScooter()` 畫龍頭、儀表、雙手、晚上的大燈光。下車後機車停在原地 `ride.park`，引擎聲在 `updateSound()`。
 - 立體魚 `make3DFish()`（`FISH_BODY` 對應魚圖身體範圍的球體＋尾鰭、背鰭、胸鰭）、`animFish(o, 相位, 幅度, 彎度)` 身體擺動甩尾＋整條彎成 C 字、`showFish3D()`／`fishLen()`；搏鬥整場都畫立體魚（14m 外才加影子），跳水有好幾種跳法 `F.jStyle`（arc 弧線、spin 翻滾、headshake 甩頭、tailwalk 尾巴走水、小魚 flop），累了側躺翻白肚；引拔掙扎的快慢方向 `L.f1`／`L.f2`／`L.sd` 每次隨機。
