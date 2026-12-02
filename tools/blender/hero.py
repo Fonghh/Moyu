@@ -35,6 +35,7 @@ def head(m):
     parts = [o]
     for s in (-1, 1):
         parts.append(ell(.028, .04, .052, s * .192, .012, H0 - .02, m['skin']))
+    parts.append(sweep([V(0, .01, 1.0), V(0, .01, 1.1), V(0, .005, 1.2)], [.07, .066, .07], m['skin'], name='neck'))   # 脖子（不然頭和外套之間看得到縫）
     return clay(parts, 'Head', voxel=.005, smooth=6)
 
 def face(hd, m):

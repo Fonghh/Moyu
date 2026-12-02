@@ -86,10 +86,10 @@ def anims(arm):
         'hips': cyc(24, lambda t: ((0, .06 * S(t), 0), .022 * abs(math.cos(t)))), 'chest': cyc(24, lambda t: ((.04, -.1 * S(t), 0), None)),
         'head': cyc(24, lambda t: ((0, .05 * S(t), 0), None))})
     action(arm, 'Run', 16, {
-        'thigh_L': cyc(16, lambda t: ((fw(.95 * S(t)), 0, 0), None)), 'thigh_R': cyc(16, lambda t: ((fw(-.95 * S(t)), 0, 0), None)),
-        'arm_L': cyc(16, lambda t: ((fw(-.9 * S(t)), 0, -.15), None)), 'arm_R': cyc(16, lambda t: ((fw(.9 * S(t)), 0, .15), None)),
-        'hips': cyc(16, lambda t: ((0, .1 * S(t), 0), .045 * abs(math.cos(t)))), 'chest': cyc(16, lambda t: ((.2, -.15 * S(t), 0), None)),
-        'head': cyc(16, lambda t: ((-.12, .08 * S(t), 0), None))})
+        'thigh_L': cyc(16, lambda t: ((fw(1.0 * S(t) + .1), 0, 0), None), 16), 'thigh_R': cyc(16, lambda t: ((fw(-1.0 * S(t) + .1), 0, 0), None), 16),
+        'arm_L': cyc(16, lambda t: ((fw(-1.0 * S(t)), 0, -.18), None), 16), 'arm_R': cyc(16, lambda t: ((fw(1.0 * S(t)), 0, .18), None), 16),
+        'hips': cyc(16, lambda t: ((.06, .12 * S(t), 0), .075 * abs(math.cos(t)) - .02), 16), 'chest': cyc(16, lambda t: ((.24 + .05 * abs(math.cos(t)), -.18 * S(t), 0), None), 16),
+        'head': cyc(16, lambda t: ((-.14 - .05 * abs(math.cos(t)), .08 * S(t), 0), None), 16)})   # 跑步：重心上下彈、身體前傾
     # 拋竿：右手往後舉過頭 → 往前甩 → 停在前面（不循環）
     action(arm, 'Cast', 30, {
         'arm_R': [(1, (fw(.9), 0, .1), None), (9, (fw(2.7), 0, .15), None), (14, (fw(1.6), 0, .1), None), (18, (fw(.9), 0, .05), None), (30, (fw(1.0), 0, .05), None)],

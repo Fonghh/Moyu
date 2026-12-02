@@ -604,7 +604,7 @@ const CFG = {
   mapW: REAL ? REAL.W : 60, mapH: REAL ? REAL.H : 80,    // 地圖格數（真實地圖 1 公里見方；原本的小島東邊是深海、遠洋）
   hdW: 34, hdH: 20,      // 列號寬、欄名高
   speed: 5,              // 走路速度（公尺/秒）
-  rideSp: 19.5,          // 機車最快速度（公尺/秒，約 70 公里）；甩尾出彎加速再快 15%
+  rideSp: 25,            // 機車最快速度（公尺/秒，約 90 公里）；甩尾出彎加速再快 15%
   eye: 3,                // 眼睛高度（公尺）：高一點才看得清楚水面的魚影（真實地圖用 REAL_EYE）
   lookSpeed: .005,       // 拖曳轉頭的靈敏度
   miniW: 64,             // 小地圖寬度（px）
@@ -1273,20 +1273,31 @@ function rideStep(dt, vi) {
   let fx = -Math.sin(yaw), fz = -Math.cos(yaw), fwd = R.vx * fx + R.vz * fz;
   const spd0 = Math.hypot(R.vx, R.vz), drifting = R.hb && spd0 > 6;   // 看整體速度（甩尾時往前的分量會變小）
   // 轉向：慢的時候轉得急、快的時候緩；甩尾時龍頭更靈
-  const sk = clamp(Math.abs(fwd) / 2.5, 0, 1) * (1.7 - .8 * clamp(Math.abs(fwd) / MAX, 0, 1)) * (drifting ? 1.35 : 1);
+  const sk = clamp(Math.abs(fwd) / 2.5, 0, 1) * (1.7 - .8 * clamp(Math.abs(fwd) / MAX, 0, 1)) * (drifting ? 1.25 : 1);
   yaw -= R.st * sk * dt * 1.5 * (fwd < 0 ? -1 : 1);
   fx = -Math.sin(yaw); fz = -Math.cos(yaw);
   const rx = -fz, rz = fx;   // 車身右邊
   fwd = R.vx * fx + R.vz * fz; let lat = R.vx * rx + R.vz * rz;
-  // 油門、煞車、倒車（沿著車頭方向）
-  const target = thr > .05 ? thr * MAX : thr < -.05 && fwd <= .3 ? thr * 3 : 0;
-  const acc = thr < -.05 && fwd > .3 ? 13 : target > fwd ? (fwd < 8 ? 6.5 : 4.2) : 2.6;
-  fwd += clamp(target - fwd, -acc * dt, acc * dt);
-  if (R.boostT > 0 && thr > .05) fwd = Math.min(MAX, fwd + 6 * dt);
-  // 側滑：平常輪胎抓地，側向速度很快消失；甩尾時抓地力很小，車子邊轉邊往外滑
-  const grip = drifting ? 1.7 : R.hb ? 4 : 10;
-  lat *= Math.exp(-grip * dt);
-  if (R.hb) fwd *= Math.exp(-(drifting ? .28 : 2.4) * dt);   // 手煞車：低速時直接煞停
+  if (drifting) {
+    // 甩尾：速度大小幾乎不掉，速度的方向慢慢轉向車頭（車尾滑出去）；油門可以撐住速度 → 甩得出 90 度大彎、髮夾彎
+    let spd = spd0;
+    const va = Math.atan2(R.vx, R.vz), ha = Math.atan2(fx, fz);
+    let phi = Math.atan2(Math.sin(va - ha), Math.cos(va - ha));
+    phi = clamp(phi * Math.exp(-1.6 * dt), -1.4, 1.4);
+    spd = Math.min(Math.max(spd0, MAX), spd * Math.exp(-(thr > .05 ? .08 : .3) * dt) + Math.max(0, thr) * 1.5 * dt);
+    const a = ha + phi; R.vx = Math.sin(a) * spd; R.vz = Math.cos(a) * spd;
+    fwd = R.vx * fx + R.vz * fz; lat = R.vx * rx + R.vz * rz;
+  } else {
+    // 油門、煞車、倒車（沿著車頭方向）
+    const target = thr > .05 ? thr * MAX : thr < -.05 && fwd <= .3 ? thr * 3 : 0;
+    const acc = thr < -.05 && fwd > .3 ? 13 : target > fwd ? (fwd < 8 ? 7 : fwd < 18 ? 5 : 3.4) : 2.4;
+    fwd += clamp(target - fwd, -acc * dt, acc * dt);
+    if (R.boostT > 0 && thr > .05) fwd = Math.min(MAX, fwd + 6 * dt);
+    // 側滑：平常輪胎抓地，側向速度很快消失（放開甩尾後，一部分側滑轉成往前）
+    const lat0 = lat; lat *= Math.exp(-(R.hb ? 4 : 9) * dt);
+    if (fwd > 0) fwd += Math.abs(lat0 - lat) * .5;
+    if (R.hb) fwd *= Math.exp(-2.4 * dt);   // 手煞車：低速時直接煞停
+  }
   R.vx = fx * fwd + rx * lat; R.vz = fz * fwd + rz * lat; R.v = fwd; R.lat = lat;
   // 甩尾計分：滑越久、角度越大越好；放開時角度夠就給一段加速
   const ang = Math.atan2(Math.abs(lat), Math.max(1, Math.abs(fwd)));
@@ -1351,6 +1362,12 @@ function buildRace() {
     roads.forEach((r, k) => { if (used.has(k)) return; const a = r[0], b = r[r.length - 1], da = Math.hypot(a[0] - ex, a[1] - ez), db = Math.hypot(b[0] - ex, b[1] - ez); if (da < nd) { nd = da; nk = k; rev = false; } if (db < nd) { nd = db; nk = k; rev = true; } });
     if (nk < 0) break; used.add(nk); const r = rev ? roads[nk].slice().reverse() : roads[nk];
     for (let i = 1; i < r.length; i++) { len += Math.hypot(r[i][0] - path[path.length - 1][0], r[i][1] - path[path.length - 1][1]); path.push(r[i]); }
+  }
+  // 起點往前挪，離店家老闆 22 公尺以上（拱門不要擋住店門）
+  const nearShop = (x, z) => KEEPERS.some(k => Math.hypot(k.x - x, k.z - z) < 22);
+  while (path.length > 3 && nearShop(path[0][0], path[0][1])) {
+    const [ax, az] = path[0], [bx, bz] = path[1], L = Math.hypot(bx - ax, bz - az);
+    if (L <= 2) path.shift(); else path[0] = [ax + (bx - ax) * 2 / L, az + (bz - az) * 2 / L];
   }
   // 沿路每 55 公尺放一個檢查點，到底後折返回起點
   const out = [path[0]]; let acc = 0;
@@ -3527,7 +3544,7 @@ function updateFight(dt) {
   const [fx, fz] = fishWorld(F);
   spot.x = fx / TX; spot.y = fz / TZ;
   // 鏡頭慢慢跟著魚轉，魚一直在視線前方
-  let da = F.a0 + F.th - yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); yaw += da * Math.min(1, dt * 1.6);
+  let da = F.a0 + F.th - yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); yaw += da * Math.min(1, dt * (Math.abs(da) > .9 ? 1.4 : .45));   // 鏡頭慢慢跟（魚橫衝時會偏離畫面中間，要靠竿子壓回來）
   const tp = -Math.atan2(camera.position.y - WATER_Y, F.d) * .9;   // 也往下看向魚
   pitch += (tp - pitch) * Math.min(1, dt * 1.2);
   // 魚衝刺、甩頭時水面有水花
@@ -4995,7 +5012,7 @@ function buildRealTown() {
   const tanks = [], sheds = [], signs = [];
   FRONTS.length = 0; INTS.length = 0;
   const frontEdge = b => {
-    let best = -1, bd = 1e9;
+    let best = -1, bd = 1e9, any = -1, ad = 1e9;
     const pts = b.pts, n = pts.length;
     for (let e = 0; e < n; e++) {
       const a = pts[e], c = pts[(e + 1) % n], ex = c[0] - a[0], ez = c[1] - a[1], L = Math.hypot(ex, ez);
@@ -5005,8 +5022,9 @@ function buildRealTown() {
       if (inPoly(pts, mx + nx * .2, mz + nz * .2)) { nx = -nx; nz = -nz; }
       const d = roadNear(mx + nx * 1.5, mz + nz * 1.5) - L * .02;
       if (d < 5 && d < bd) { bd = d; best = e; }
+      if (d < ad) { ad = d; any = e; }
     }
-    return best;
+    return best >= 0 ? best : b.shop ? any : -1;   // 有功能的店：離馬路遠一點也要有店面
   };
   const roadPts = [];
   for (const [w, c] of REAL.roads) if (w > 2.5) for (let n = 0; n < c.length; n += 2) roadPts.push([c[n], c[n + 1]]);
@@ -5042,13 +5060,13 @@ function buildRealTown() {
         const far = Math.hypot(b.cx - SPAWN.x * TX, b.cz - SPAWN.y * TZ) > 430;
         bays.forEach((s, bi) => {
           const r = hash(k * 31 + bi, 977) % 100;
-          if (far || INTS.length >= 170 || opens.length >= 3 || r >= (b.shop ? 90 : 62)) return;
+          if (far || INTS.length >= 180 || opens.length >= (b.shop ? 5 : 3) || (!b.shop && r >= 62)) return;   // 有功能的店：鐵捲門全部拉開
           const t = s + BW / 2, ox = a[0] + ex / L * t, oz = a[1] + ez / L * t;
           let D = 0;   // 房子裡面多深
-          for (const d of [5, 4.2, 3.4, 2.6]) if ([-1.4, 0, 1.4].every(w => inPoly(pts, ox - nx * d + ex / L * w, oz - nz * d + ez / L * w))) { D = d; break; }
+          for (const d of b.shop ? [5, 4.2, 3.4, 2.6, 2] : [5, 4.2, 3.4, 2.6]) if ([-1.4, 0, 1.4].every(w => inPoly(pts, ox - nx * d + ex / L * w, oz - nz * d + ez / L * w))) { D = d; break; }
           if (!D) return;
           opens.push([s + .15, s + BW - .15]);
-          INTS.push({ x: ox, z: oz, nx, nz, w: BW - .3, d: D - .1, base, type: intType(b, k * 7 + bi), hv: hash(k, bi * 13) });
+          INTS.push({ x: ox, z: oz, nx, nz, w: BW - .3, d: D - .1, base, type: intType(b, k * 7 + bi), hv: hash(k, bi * 13), shop: b.shop });
         });
         // 一樓的牆：開口以外的地方，開口上面一段門楣
         let p0 = 0;
@@ -5965,7 +5983,7 @@ function heroAnim() {
   if (state === 'fight') return 'Reel';
   if (state === 'land' || state === 'caught') return 'Cheer';
   const sp = Math.hypot(mv.f, mv.s);
-  return P.moving && !onBoat() && sp > .08 ? (sp > .72 ? 'Run' : 'Walk') : 'Idle';
+  return P.moving && !onBoat() && sp > .06 ? (sp > .3 ? 'Run' : 'Walk') : 'Idle';   // 預設跑步，搖桿推一點點才是走
 }
 function updateHero(dt, boat, rk) {
   const R = HERO.rig;
@@ -5973,7 +5991,8 @@ function updateHero(dt, boat, rk) {
   if (!hero.visible) return;
   // 面向：走路看移動方向；釣魚、騎車看視線方向
   let want = HERO.yaw;
-  if (ride.on || state !== 'walk') want = yaw + Math.PI;
+  if (state === 'fight' && F) want = F.a0 + F.th + Math.PI;   // 搏鬥：身體被魚拉著轉
+  else if (ride.on || state !== 'walk') want = yaw + Math.PI;
   else if (P.moving) {
     const wx = -Math.sin(yaw) * mv.f + Math.cos(yaw) * mv.s, wz = -Math.cos(yaw) * mv.f - Math.sin(yaw) * mv.s;
     if (Math.hypot(wx, wz) > .05) want = Math.atan2(wx, wz);
@@ -5988,7 +6007,7 @@ function updateHero(dt, boat, rk) {
     if (state === 'charge') { a.paused = true; a.time = .3 * clamp(chargeT * 4, 0, 1); }
     else a.paused = false;
   }
-  if (nm === 'Walk' || nm === 'Run') R.acts[nm].timeScale = clamp(Math.hypot(mv.f, mv.s) / (nm === 'Run' ? .9 : .5), .6, 1.3);
+  if (nm === 'Walk' || nm === 'Run') R.acts[nm].timeScale = clamp(Math.hypot(mv.f, mv.s) / (nm === 'Run' ? .85 : .3), .7, 1.25);
   R.mix.update(dt);
 }
 // ---- 店家老闆：站在店門口，走近按「交談」開店（不再一碰到牆就自動開，騎車撞進去也不會卡住）----
@@ -6011,9 +6030,13 @@ function buildKeepers(signs) {
   const done = {};
   for (const sg of signs) {
     if (!sg.shop || done[sg.shop] || !NPC[sg.shop]) continue; done[sg.shop] = 1;
-    const b = sg.best, o = pushOut(b.mx + b.nx * 1.4, b.mz + b.nz * 1.4, .4);
-    const k = { kind: sg.shop, x: o[0], z: o[1], ry: Math.atan2(b.nx, b.nz), g: new THREE.Group(), R: null, waveT: 0, near: false, told: false };
-    k.g.position.set(k.x, groundH(k.x, k.z), k.z); k.g.rotation.y = k.ry; scene.add(k.g);
+    // 有拉開鐵捲門的店面：老闆站在店裡（門口往裡 0.9 公尺）；沒有的話站在招牌下
+    const ins = INTS.filter(it => it.shop === sg.shop), it = ins[Math.floor(ins.length / 2)];
+    const b = sg.best, nx = it ? it.nx : b.nx, nz = it ? it.nz : b.nz;
+    const o = it ? [it.x - it.nx * .9, it.z - it.nz * .9] : [b.mx, b.mz];
+    const k = { kind: sg.shop, x: o[0], z: o[1], ry: Math.atan2(nx, nz), g: new THREE.Group(), R: null, waveT: 0, near: false, told: false, inside: !!it };
+    k.g.position.set(k.x, it ? it.base + .25 : groundH(k.x, k.z), k.z); k.g.rotation.y = k.ry; scene.add(k.g);
+    shopFront(k, it, nx, nz);
     k.tag = nameTag(NPC[sg.shop].who + '・' + NPC[sg.shop].title); k.tag.position.y = 2.1 * HERO_S; k.g.add(k.tag);
     KEEPERS.push(k);
   }
@@ -6027,6 +6050,45 @@ function buildKeepers(signs) {
     }
   });
 }
+// 店門口：條紋雨遮、櫃台、頭上飄著的大圖示（遠遠就看得出是有功能的店）
+const FRONT_LOOK = { market: ['#2f6fb8', '#ffffff', '🐟'], restaurant: ['#c0392b', '#fff3d6', '🍲'], tackle: ['#3f7a3a', '#f4f0d8', '🎣'], slot: ['#7a2fbf', '#ffe066', '🎰'] };
+const shopIcons = [];
+function shopFront(k, it, nx, nz) {
+  const [c1, c2, emo] = FRONT_LOOK[k.kind] || ['#16324f', '#fff', '⭐'];
+  const ox = k.x + nx * (k.inside ? .9 : 0), oz = k.z + nz * (k.inside ? .9 : 0), base = k.g.position.y, ry = Math.atan2(nx, nz);
+  const W = it ? Math.max(4.2, INTS.filter(q => q.shop === k.kind).length * 3.5) : 4.2;
+  const st = document.createElement('canvas'); st.width = 128; st.height = 16; const sx = st.getContext('2d');
+  for (let i = 0; i < 8; i++) { sx.fillStyle = i % 2 ? c2 : c1; sx.fillRect(i * 16, 0, 16, 16); }
+  const tex = new THREE.CanvasTexture(st); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(W / 2.2, 1);
+  const aw = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.6), toon(0xffffff, { map: tex, side: THREE.DoubleSide, roughness: .8 }));
+  aw.position.set(ox + nx * .75, base + 3.0, oz + nz * .75); aw.rotation.set(0, ry, 0, 'YXZ'); aw.rotateX(-Math.PI / 2 + .45); aw.castShadow = true; scene.add(aw);
+  const val = new THREE.Mesh(new THREE.BoxGeometry(W, .22, .03), toon(c1)); val.position.set(ox + nx * 1.48, base + 2.62, oz + nz * 1.48); val.rotation.y = ry; scene.add(val);   // 雨遮的垂邊
+  if (!k.inside) {   // 開不出店面的建築：牆上貼一面「拉開鐵門、亮著燈」的店面，老闆往外站一點、櫃台在前面
+    const c = document.createElement('canvas'); c.width = 256; c.height = 160; const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, '#fff6dc'); gr.addColorStop(1, '#d9c9a6'); x.fillStyle = gr; x.fillRect(0, 0, 256, 160);
+    x.fillStyle = 'rgba(255,255,240,.95)'; x.fillRect(40, 8, 70, 6); x.fillRect(146, 8, 70, 6);   // 日光燈
+    for (let r = 0; r < 3; r++) { x.fillStyle = '#9a7a52'; x.fillRect(10, 40 + r * 34, 236, 5); for (let i = 0; i < 9; i++) { x.fillStyle = ['#d9462b', '#f2c230', '#2f7fd0', '#3aa35b', '#f08a24', '#e9e2d0'][(i + r * 2) % 6]; x.fillRect(16 + i * 26, 22 + r * 34, 18, 18); } }
+    x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 0, 256, 4); x.fillRect(0, 0, 4, 160); x.fillRect(252, 0, 4, 160);
+    const t = new THREE.CanvasTexture(c), w = 3.4;
+    const pn = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.4), toon(0xffffff, { map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .35, roughness: .9 })); nightGlow.push(pn.material);
+    pn.position.set(ox + nx * .04, base + 1.2, oz + nz * .04); pn.rotation.y = ry; scene.add(pn);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(w + .3, .25, .3), toon(0x8f9498)); fr.position.set(ox + nx * .15, base + 2.5, oz + nz * .15); fr.rotation.y = ry; scene.add(fr);   // 捲起來的鐵捲門
+    k.x = ox + nx * .55; k.z = oz + nz * .55; k.g.position.set(k.x, base, k.z);
+    const ct = new THREE.Mesh(new THREE.BoxGeometry(1.8, .95, .5), toon(c1, { roughness: .6 })); ct.position.set(k.x + nx * .6, base + .48, k.z + nz * .6); ct.rotation.y = ry; ct.castShadow = true; scene.add(ct);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, .06, .6), toon(0xf2efe6)); top.position.set(k.x + nx * .6, base + .98, k.z + nz * .6); top.rotation.y = ry; scene.add(top);
+  }
+  if (k.inside) {   // 櫃台（老闆站在後面）
+    const ct = new THREE.Mesh(new THREE.BoxGeometry(1.8, .95, .5), toon(c1, { roughness: .6 })); ct.position.set(k.x + nx * .55, base + .48, k.z + nz * .55); ct.rotation.y = ry; ct.castShadow = true; scene.add(ct);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, .06, .6), toon(0xf2efe6)); top.position.set(k.x + nx * .55, base + .98, k.z + nz * .55); top.rotation.y = ry; scene.add(top);
+  }
+  // 頭上的大圖示：圓牌＋表情符號，上下飄（不吃霧，遠遠看得到）
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = c1; x.beginPath(); x.arc(64, 60, 54, 0, Math.PI * 2); x.fill(); x.lineWidth = 7; x.strokeStyle = '#ffffff'; x.stroke();
+  x.beginPath(); x.moveTo(50, 110); x.lineTo(78, 110); x.lineTo(64, 126); x.fillStyle = c1; x.fill();
+  x.font = '64px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emo, 64, 64);
+  const ic = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), fog: false, depthWrite: false }));
+  ic.scale.set(1.5, 1.5, 1); ic.position.set(ox + nx * 1.2, base + 4.6, oz + nz * 1.2); ic.userData.y = base + 4.6; scene.add(ic); shopIcons.push(ic);
+}
 const talkable = () => !!talkTo && (!ride.on || Math.abs(ride.v) < 3);
 function talkNow() {
   const k = talkTo; if (!k) return;
@@ -6036,7 +6098,8 @@ function talkNow() {
 }
 function updateKeepers(dt) {
   talkTo = null;
-  const px = P.x * TX, pz = P.y * TZ; let best = 3.2;
+  for (const ic of shopIcons) ic.position.y = ic.userData.y + Math.sin(gameT * 2.2) * .18;
+  const px = P.x * TX, pz = P.y * TZ; let best = 3.4;
   for (const k of KEEPERS) {
     const d = Math.hypot(k.x - px, k.z - pz);
     k.g.visible = d < 70; if (!k.g.visible) continue;
@@ -6511,7 +6574,7 @@ function bobberPos(out) {
   if (state === 'bite') out.y -= .22 + Math.sin(gameT * 9) * .04;
   return out;
 }
-let camGround = null, lastYaw = yaw, rodSway = 0;
+let camGround = null, lastYaw = yaw, rodSway = 0, rodAim = 0, rodYank = 0, rodLastAct = null;
 function render3D(dt) {
   const boat = onBoat();
   if (REAL && frameNo % 2 === 0) updateRealBoats(dt * 2, 180);   // 港裡的漁船跟著浪起伏
@@ -6568,21 +6631,29 @@ function render3D(dt) {
   else if (state === 'cast') tilt = castT < .15 ? -1.45 : -1.15;
   else if (state === 'wait') { tilt = spot && spot.rig === 'lure' ? -.9 + (holding ? Math.sin(gameT * 9) * .03 : 0) : -1.1; if (spot && spot.rig === 'bottom') bend = .03 + nibbleK * .2; }   // 沉底：竿尖被啄得一抖一抖
   else if (state === 'bite') { tilt = -1.1; bend = spot && spot.rig !== 'float' ? .3 + Math.abs(Math.sin(gameT * 11)) * .12 : .08 + Math.abs(Math.sin(gameT * 30)) * .05; }   // 沉底、路亞：竿子被拉彎
-  else if (state === 'fight') { tilt = -.65 - (F.act === 'jump' ? .25 : 0); bend = .04 + F.tens * .32 + F.spike * .4 + Math.sin(gameT * 24) * .015 * (F.act === 'shake' ? 3 : 1); }
+  else if (state === 'fight') { tilt = -.6 - (F.act === 'jump' ? .25 : 0) - F.tens * .25; bend = .06 + F.tens * .55 + F.spike * .7 + Math.sin(gameT * 24) * .015 * (F.act === 'shake' ? 3 : 1); }
   else if (state === 'land') tilt = -.25;
   rodRig.rotation.x += (tilt - rodRig.rotation.x) * Math.min(1, dt * 14);
   if (rodKick > 0) { rodRig.rotation.x += rodKick * .45 * Math.min(1, dt * 30); rodKick = Math.max(0, rodKick - dt * 5); }   // 挫竿：竿子猛地往上一挑
   rodSegs.forEach(g => { g.rotation.x = -bend; });
-  // 竿子左右壓
-  const lean = state === 'fight' && F ? -F.rod * .5 : 0;
+  // 搏鬥：竿子指向魚、被魚拉著往旁邊倒、魚發動（衝、甩頭、跳）時猛地一扯，張力大時一直抖
+  let aim = 0, bank = 0;
+  if (state === 'fight' && F) {
+    let rel = F.a0 + F.th - yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    aim = clamp(rel * .9, -.8, .8); bank = clamp(-F.vlat * .14, -.4, .4) + (Math.random() - .5) * (F.tens + F.spike) * .09;
+    if (F.act !== rodLastAct) { if (F.act === 'run' || F.act === 'shake' || F.act === 'jump') { rodYank = .3 + .07 * F.lv; haptic([35]); camKick = Math.max(camKick, .02 + .006 * F.lv); } rodLastAct = F.act; }
+  } else rodLastAct = null;
+  rodAim += (aim - rodAim) * Math.min(1, dt * 7); rodYank *= Math.exp(-dt * 3.5);
+  rodRig.rotation.x -= rodYank * .5;
+  const lean = state === 'fight' && F ? -F.rod * .5 + bank : 0;
   rodRig.rotation.z += (lean - rodRig.rotation.z) * Math.min(1, dt * 10);
   // 轉頭時竿子稍微慢半拍，有重量感
   let dy = yaw - lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); lastYaw = yaw;
   rodSway += (clamp(dy / Math.max(dt, .001) * .035, -.1, .1) - rodSway) * Math.min(1, dt * 8);
-  rodRig.position.x = .34 + rodSway; rodRig.rotation.y = rodSway * 1.5;
+  rodRig.position.x = .34 + rodSway; rodRig.rotation.y = rodSway * 1.5 + rodAim;
   if (hero.visible && !ride.on) {   // 第三人稱：釣竿拿在主角右手
     if (rodRig.parent !== rodHold) { rodHold.add(rodRig); rodRig.scale.setScalar(1.15 * HERO_S); hand.visible = false; }
-    rodRig.position.set(0, 0, 0); rodRig.rotation.y = 0;
+    rodRig.position.set(0, 0, 0); rodRig.rotation.y = state === 'fight' ? 0 : rodAim;   // 搏鬥時身體已經轉向魚
     HERO.rig.armR.updateWorldMatrix(true, false);
     rodHold.position.copy(HERO.rig.armR.localToWorld(V2.set(0, -.36, .05))); rodHold.rotation.set(0, HERO.yaw + Math.PI, 0); rodHold.updateMatrixWorld(true);
   } else if (rodRig.parent !== camera) { camera.add(rodRig); rodRig.position.set(.34, -.4, -.52); rodRig.scale.setScalar(.8); hand.visible = true; }
