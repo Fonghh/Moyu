@@ -461,6 +461,15 @@
   #raceArrow { position: absolute; left: 50%; top: max(118px, calc(env(safe-area-inset-top, 0px) + 108px)); width: 0; height: 0; margin-left: -14px; display: none; pointer-events: none;
     border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 30px solid var(--red); filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); transform-origin: 14px 20px; }
   #raceArrow.on { display: block; }
+  /* 任務卡（左上，時間列下面）：新手任務，教完之後顯示今日挑戰；點一下看釣況 */
+  #task { position: absolute; left: max(10px, env(safe-area-inset-left, 0px)); top: max(48px, calc(env(safe-area-inset-top, 0px) + 40px)); max-width: min(62vw, 280px); display: none;
+    background: rgba(251,246,234,.94); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--red); border-radius: 8px; padding: 5px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 2px 8px rgba(0,0,0,.2); pointer-events: auto; cursor: pointer; }
+  #task.on { display: block; } #task b { color: var(--red); font-size: 11px; letter-spacing: 1px; display: block; } #task small { color: var(--ink2); }
+  #task.pop { animation: cfxPop .5s cubic-bezier(.2,1.6,.4,1); }
+  body.boss #task, body.dlgon #task, body.focus #task, body.boss #taskArrow, body.dlgon #taskArrow { display: none !important; }
+  #taskArrow { position: absolute; left: 50%; top: max(118px, calc(env(safe-area-inset-top, 0px) + 108px)); width: 0; height: 0; margin-left: -11px; display: none; pointer-events: none;
+    border-left: 11px solid transparent; border-right: 11px solid transparent; border-bottom: 24px solid var(--navy); filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); transform-origin: 11px 16px; }
+  #taskArrow.on { display: block; }
   #rigBtn img.ri { height: 20px; vertical-align: -5px; }
   /* 下竿鍵：平常是海藍（跟介面同一套），蓄力、上鉤、搏鬥時維持原本的顏色提示 */
   #actBtn:not(.charge):not(.bite):not(.fight):not(.dim) { background: radial-gradient(circle at 35% 30%, #3a86a8, var(--navy) 70%) !important; border-color: #143f52 !important; box-shadow: 0 4px 0 #143f52, 0 6px 12px rgba(0,0,0,.25) !important; }
@@ -537,6 +546,7 @@
     <div class="meta"><span id="fline"></span>・<span id="flv"></span></div>
   </div>
   <div id="raceHud"></div><div id="raceArrow"></div>
+  <div id="task"></div><div id="taskArrow"></div>
   <div id="danger"></div>
   <div id="bigcue"></div>
   <div id="flashFx"></div>
@@ -1167,6 +1177,7 @@ if (!BAIT_BY[S.bait] && !(LURE_BY[S.bait] && S.lures[S.bait])) S.bait = 'bread';
 function addDex(b) { const d = S.dex[b.id] || (S.dex[b.id] = { n: 0, max: 0 }); d.n++; d.max = Math.max(d.max, b.size); }
 if (!hadSave) bag.forEach(addDex);   // 舊存檔：用背包補圖鑑
 S.opt = Object.assign({ sound: true, motion: false, vib: true, music: true }, S.opt);
+if (S.tut == null) S.tut = Object.keys(S.dex || {}).length ? 99 : 0;
 S.raceBest = S.raceBest || 0; S.driftBest = S.driftBest || 0; S.cam3 = !!S.cam3;
 S.log = S.log || {};   // 釣魚筆記
 S.opt.rig = S.opt.rig || 'float';   // 浮釣 / 沉底
@@ -1400,6 +1411,39 @@ function updateRace(dt) {
   const a = Math.atan2(-(gx - P.x * TX), -(gz - P.y * TZ)), rel = Math.atan2(Math.sin(a - (ride.camYaw ?? yaw)), Math.cos(a - (ride.camYaw ?? yaw)));
   const ar = $('raceArrow'); ar.classList.add('on'); ar.style.transform = `rotate(${-rel}rad)`;
 }
+// ---- 新手任務：一步一步帶完釣魚、賣魚、買裝備、騎車、料理；有目標的步驟畫面上方有箭頭指路 ----
+const shopPos = k => { const b = REAL ? BLD.find(b => b.shop === k) : null; return b ? [b.cx, b.cz] : null; };
+const TUT = [
+  { t: '走到港邊（欄杆的缺口），面向水面，按住「下竿」往下拉再往上甩', tg: () => REAL && REAL.plaza ? [SPAWN.x * TX - Math.sin(REAL.spawn[2]) * 9, SPAWN.y * TZ - Math.cos(REAL.spawn[2]) * 9] : null },
+  { t: '盯著浮標：魚吞餌、出現金色光圈時，在拉竿鍵上往上甩＝挫竿' },
+  { t: '魚往哪衝就往反方向壓竿，看張力條別進紅色，把魚拉上來' },
+  { t: '把魚拿去魚市場賣掉', tg: () => shopPos('market') },
+  { t: '去釣具行看看新的餌和釣竿', tg: () => shopPos('tackle') },
+  { t: '按右邊 🛵 騎機車，去海港餐廳把魚做成料理', tg: () => shopPos('restaurant') },
+];
+function tutDone(k) {
+  if (S.tut !== k) return;
+  S.tut++; saveAll(); SFX.coin(); taskPop = true;
+  if (S.tut >= TUT.length) { S.tut = 99; S.money += 500; saveAll(); setTimeout(() => { bigCue('新手任務完成！', 3); toast('新手任務完成，獎金 $500！之後左上角會顯示今日挑戰，騎過廣場旁的拱門可以玩繞港計時賽'); }, 600); }
+}
+let taskT = 0, taskPop = false, taskKey = '';
+function updateTask(dt) {
+  if ((taskT -= dt) > 0) return; taskT = .25;
+  const el_ = $('task'), ar = $('taskArrow');
+  let html = '', tg = null;
+  if (S.tut < TUT.length) { const st = TUT[S.tut]; tg = st.tg && st.tg(); html = `<b>新手任務 ${S.tut + 1}/${TUT.length}</b>${st.t}`; }
+  else {
+    const q = daily().list.find(q => !q.done);
+    if (q) html = `<b>今日挑戰</b>${dailyText(q)}<small>（${q.p || 0}/${q.n}）獎金 $${fmtN(q.reward)}</small>`;
+  }
+  let d = 0;
+  if (tg) { d = Math.hypot(tg[0] - P.x * TX, tg[1] - P.y * TZ); if (d > 6) html += `<small>・${Math.round(d)} m</small>`; }
+  if (html !== taskKey) { taskKey = html; el_.innerHTML = html; if (taskPop) { el_.classList.remove('pop'); void el_.offsetWidth; el_.classList.add('pop'); taskPop = false; } }
+  el_.classList.toggle('on', !!html && state !== 'fight' && state !== 'land');
+  const showA = tg && d > 8 && !RACE.on && state === 'walk';
+  ar.classList.toggle('on', !!showA);
+  if (showA) { const a = Math.atan2(-(tg[0] - P.x * TX), -(tg[1] - P.y * TZ)), cy = ride.on ? (ride.camYaw ?? yaw) : yaw, rel = Math.atan2(Math.sin(a - cy), Math.cos(a - cy)); ar.style.transform = `rotate(${-rel}rad)`; }
+}
 // 第三人稱視角：飆車時從車後面看（看得到車尾滑出去）
 function toggleCam() { ride.cam3 = !ride.cam3; S.cam3 = ride.cam3; saveAll(); $('camBtn').textContent = ride.cam3 ? '第一人稱' : '車後視角'; }
 
@@ -1515,6 +1559,7 @@ $('homeBtn').addEventListener('click', goHome);
 $('boxBtn').addEventListener('click', () => openBox());
 $('rideBtn').addEventListener('click', toggleRide);
 $('camBtn').addEventListener('click', toggleCam);
+$('task').addEventListener('click', () => openConditions());
 $('setBtn').addEventListener('click', () => openSettings());
 $('info').addEventListener('click', () => openConditions());   // 點時間看釣況
 // 回城：回到海邊小鎮，面向大海
@@ -1993,6 +2038,7 @@ function aimSpot(power, yw = yaw) {
 // 收竿：放掉被吸引過來的魚影
 function doCast() { castNow(castPower(), 0); }
 function castNow(pw, yawOff) {
+  setTimeout(() => tutDone(0), 600);
   const s = aimSpot(pw, yaw + yawOff);
   SFX.whoosh(pw);
   if (!s) { state = 'walk'; toast('沒拋進水裡，力道再大一點'); return; }
@@ -2082,6 +2128,7 @@ act.addEventListener('pointermove', e => {
 const HOOK = { perfect: [.12, .95], late: 1.7 };
 let hitT = 0, camKick = 0;   // 打擊停頓（秒）、鏡頭往下頓一下
 function hookFx(q, hard) {
+  tutDone(1);
   if (q === 'perfect') { F.stam = hard ? .78 : .82; F.tens = .3; }
   else if (q === 'late') { F.stam = 1; F.tens = .55; F.slack = .6; }
   hitT = q === 'perfect' ? (hard ? .15 : .12) : .07; camKick = q === 'perfect' ? .08 : .045;
@@ -2136,7 +2183,7 @@ function endFight(ok, msg) {
   SFX.catch();
   const item = { id: F.f.id, size: F.size, t: Date.now() };
   const isNew = !S.dex[item.id];
-  bag.push(item); addDex(item); logCatch(F.f); dailyCheck(F.f, F.size, spot.rig || 'float'); saveAll();
+  bag.push(item); addDex(item); logCatch(F.f); dailyCheck(F.f, F.size, spot.rig || 'float'); saveAll(); tutDone(2);
   // 先播拉竿、魚飛起來甩尾、落到手上的動畫，再跳出結果
   // 拉上來之後魚怎麼掙扎：在手上亂甩、摔在地上彈跳、差點從手上跳走（隨機）
   const mode = flatItem(F.f) ? 'wobble' : F.lv >= 4 ? pick(['thrash', 'escape', 'flop']) : pick(['thrash', 'flop', 'escape']);
@@ -2231,6 +2278,7 @@ NPC.slot = {
 };
 
 function openShop(kind, line) {
+  if (kind === 'market') tutDone(3); else if (kind === 'tackle') tutDone(4); else if (kind === 'restaurant') tutDone(5);
   const npc = NPC[kind];
   const d = el('div');
   const top = el('div', 'npc');
@@ -4748,6 +4796,87 @@ function useScooterModel(pm, rm) {
   u.dashMesh.position.set(0, 1.245, .5);
   for (const h of [u.hl, u.hr]) { h.scale.set(.85, .75, .85); h.position.y = 1.15; }
 }
+// ---- 路人（沿著路慢慢走）和港邊的老釣客（坐著釣魚，走近會說今天什麼魚好釣） ----
+const PEOPLE = { walkers: [], fishers: [] };
+function personParts(kind) {
+  const W = '#ffffff', pants = '#3a3f48', skin = '#d9a77e', hair = '#2a2420';
+  const body = kind === 'sit'
+    ? [pBox(.36, .5, .22, 0, .42, 0, W), pBox(.34, .14, .42, 0, .3, .12, pants), pBox(.12, .36, .14, -.1, 0, .32, pants), pBox(.12, .36, .14, .1, 0, .32, pants), pBox(.09, .42, .1, -.23, .5, .08, W, -.6), pBox(.09, .42, .1, .23, .5, .08, W, -.6), pCyl(.18, .32, 0, 0, -.02, '#2f6fb8', 10)]
+    : [pBox(.13, .82, .16, -.1, 0, 0, pants), pBox(.13, .82, .16, .1, 0, 0, pants), pBox(.4, .62, .24, 0, .8, 0, W), pBox(.1, .58, .12, -.26, .84, 0, W), pBox(.1, .58, .12, .26, .84, 0, W)];
+  const y0 = kind === 'sit' ? .92 : 1.42;
+  const head = [pBall(.12, 0, y0 + .12, 0, skin, 1.1, 10), pBall(.125, 0, y0 + .18, -.02, hair, .6, 10)];
+  if (kind === 'sit') head.push(pCyl(.26, .03, 0, y0 + .26, 0, '#d8c48a', 14), pCyl(.12, .1, 0, y0 + .26, 0, '#d8c48a', 10));   // 斗笠
+  return [colGeo(body), colGeo(head)];
+}
+function buildPeople() {
+  if (!REAL) return;
+  const sx = SPAWN.x * TX, sz = SPAWN.y * TZ, SHIRT = ['#e9e4d8', '#c0392b', '#2f6fc0', '#3a8f5a', '#f2c230', '#8e6fb0', '#e67e22', '#7f8c8d', '#ffffff'];
+  // 路人：出生點 260 公尺內的路，每人一條，走到底就折返
+  const roads = REAL.roads.filter(([w, c]) => w >= 2.5 && c.length >= 4).map(([w, c]) => { const p = []; for (let n = 0; n < c.length; n += 2) p.push([c[n], c[n + 1]]); return { w, p }; })
+    .filter(r => { const m = r.p[Math.floor(r.p.length / 2)]; return Math.hypot(m[0] - sx, m[1] - sz) < 260; });
+  for (let k = 0; k < 22 && roads.length; k++) {
+    const r = roads[hash(k, 31) % roads.length], L = [0]; for (let i = 1; i < r.p.length; i++) L.push(L[i - 1] + Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]));
+    if (L[L.length - 1] < 15) continue;
+    PEOPLE.walkers.push({ r, L, s: (hash(k, 7) % 1000) / 1000 * L[L.length - 1], dir: k % 2 ? 1 : -1, sp: .9 + (hash(k, 3) % 50) / 100, off: (r.w / 2 + .8) * (k % 3 === 0 ? -1 : 1), col: SHIRT[k % SHIRT.length], ph: k });
+  }
+  // 老釣客：港池邊（陸地那側 0.7 公尺），離出生點 25～320 公尺，彼此隔開
+  for (const ring of REAL.basin.map(r => { const o = []; for (let n = 0; n < r.length; n += 2) o.push([r[n], r[n + 1]]); return o; })) for (let e = 0; e < ring.length && PEOPLE.fishers.length < 7; e++) {
+    const a = ring[e], c = ring[(e + 1) % ring.length], Lg = Math.hypot(c[0] - a[0], c[1] - a[1]); if (Lg < 6) continue;
+    const tx = (c[0] - a[0]) / Lg, tz = (c[1] - a[1]) / Lg; let nx = -tz, nz = tx;
+    if (inPoly(ring, (a[0] + c[0]) / 2 + nx * .5, (a[1] + c[1]) / 2 + nz * .5)) { nx = -nx; nz = -nz; }
+    const x = (a[0] + c[0]) / 2 + nx * .7, z = (a[1] + c[1]) / 2 + nz * .7, d = Math.hypot(x - sx, z - sz);
+    if (d < 25 || d > 320 || !free(x / TX, z / TZ) || PEOPLE.fishers.some(f => Math.hypot(f.x - x, f.z - z) < 40)) continue;
+    PEOPLE.fishers.push({ x, z, yaw: Math.atan2(-nx, -nz), col: ['#5d6d7e', '#7a5c3a', '#2f6fb8'][PEOPLE.fishers.length % 3], talkT: 0 });
+  }
+  const mat = toon(0xffffff, { vertexColors: true, roughness: .8 }), matH = toon(0xffffff, { vertexColors: true, roughness: .8 });   // 有每人衣服顏色的、沒有的要分開（同一個材質會出錯）
+  const [wb, wh] = personParts('walk'), [fb, fh] = personParts('sit');
+  PEOPLE.wBody = new THREE.InstancedMesh(wb, mat, Math.max(1, PEOPLE.walkers.length)); PEOPLE.wHead = new THREE.InstancedMesh(wh, matH, Math.max(1, PEOPLE.walkers.length));
+  PEOPLE.walkers.forEach((w, i) => PEOPLE.wBody.setColorAt(i, new THREE.Color(w.col)));
+  const fbM = new THREE.InstancedMesh(fb, mat, Math.max(1, PEOPLE.fishers.length)), fhM = new THREE.InstancedMesh(fh, matH, Math.max(1, PEOPLE.fishers.length));
+  const rod = new THREE.InstancedMesh(new THREE.CylinderGeometry(.012, .025, 3.6, 5).translate(0, 1.8, 0).rotateX(1.05), toon(0x2b3a52), Math.max(1, PEOPLE.fishers.length));
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  PEOPLE.fishers.forEach((f, i) => {
+    q.setFromAxisAngle(up, f.yaw); m4.compose(new THREE.Vector3(f.x, groundH(f.x, f.z), f.z), q, one);
+    fbM.setMatrixAt(i, m4); fhM.setMatrixAt(i, m4); fbM.setColorAt(i, new THREE.Color(f.col));
+    rod.setMatrixAt(i, m4.clone().multiply(new THREE.Matrix4().makeTranslation(.22, .7, .3)));
+  });
+  for (const im of [PEOPLE.wBody, PEOPLE.wHead, fbM, fhM, rod]) { im.castShadow = true; im.frustumCulled = false; scene.add(im); }
+  PEOPLE.fBody = fbM;
+}
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _pu = new THREE.Vector3(0, 1, 0), _p1 = new THREE.Vector3(1, 1, 1);
+let peopleTalkT = 0;
+function updatePeople(dt) {
+  if (!PEOPLE.wBody) return;
+  const cx = camera.position.x, cz = camera.position.z;
+  PEOPLE.walkers.forEach((w, i) => {
+    const tot = w.L[w.L.length - 1]; w.s += w.dir * w.sp * dt;
+    if (w.s > tot - 2) { w.s = tot - 2; w.dir = -1; } else if (w.s < 2) { w.s = 2; w.dir = 1; }
+    let k = 1; while (k < w.L.length - 1 && w.L[k] < w.s) k++;
+    const a = w.r.p[k - 1], b = w.r.p[k], t = (w.s - w.L[k - 1]) / Math.max(.01, w.L[k] - w.L[k - 1]);
+    let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const side = w.off * (w.dir > 0 ? 1 : -1), x = a[0] + (b[0] - a[0]) * t - dz * side, z = a[1] + (b[1] - a[1]) * t + dx * side;
+    if (Math.abs(x - cx) + Math.abs(z - cz) > 160) { _pm.makeScale(0, 0, 0); }
+    else { _pq.setFromAxisAngle(_pu, Math.atan2(dx * w.dir, dz * w.dir)); _pm.compose(_pv.set(x, groundH(x, z) + Math.abs(Math.sin(gameT * 6 + w.ph)) * .04, z), _pq, _p1); }
+    PEOPLE.wBody.setMatrixAt(i, _pm); PEOPLE.wHead.setMatrixAt(i, _pm);
+  });
+  PEOPLE.wBody.instanceMatrix.needsUpdate = PEOPLE.wHead.instanceMatrix.needsUpdate = true;
+  // 走近老釣客：說一句今天的釣況（每位 90 秒說一次）
+  if ((peopleTalkT -= dt) > 0 || state !== 'walk') return; peopleTalkT = .5;
+  const px = P.x * TX, pz = P.y * TZ;
+  for (const f of PEOPLE.fishers) {
+    if (Math.hypot(f.x - px, f.z - pz) > 3.2 || gameT < f.talkT) continue;
+    f.talkT = gameT + 90;
+    const hot = FISH.filter(g => HABITS[g.id] && !g.special && !g.junk && fishActivity(g) >= 2).sort((a, b) => fishActivity(b) - fishActivity(a));
+    const tips = [
+      hot[0] ? `這個時間${hot[0].name}很活躍，${BOTTOM_FISH.has(hot[0].id) ? '用沉底比較會咬' : '浮標看準了再挫'}` : '今天魚比較懶，換個餌試試',
+      `潮水${tide().k >= 2 ? '在退' : '在漲'}，${tide().k >= 2 ? '退潮時大魚會躲到堤防邊' : '漲潮的時候魚會游進港裡'}`,
+      '年輕人在廣場旁邊的拱門騎車比快，甩尾甩得好還有加速喔',
+      '魚市場清晨價錢比較好，大尾的留到那時候賣',
+      '晚上魷魚船開燈，燈下常常有好東西',
+    ];
+    toast(`老釣客：「${tips[Math.floor(Math.random() * tips.length)]}」`); tone(520, .08, .05, 'sine'); break;
+  }
+}
 // ---- 出生點的港邊廣場（REAL.plaza：中心、半徑；地圖產生時這裡不補房子） ----
 function buildPlaza() {
   if (!REAL.plaza) return;
@@ -6207,6 +6336,7 @@ for (let k = 0; k < RAIN_N; k++) { rainDrop[k * 3] = rand(-25, 25); rainDrop[k *
 
 buildTerrain(); buildTrees(); if (REAL) buildRealTown(); else buildShops();
 try { buildRace(); } catch (e) { RACE.pts = []; }
+try { buildPeople(); } catch (e) { console.warn(e); }
 // 環境貼圖：天頂藍、地平線暖白、地面暖褐，再加一顆太陽；只做一次（手機負擔很小）
 (function buildEnvMap() {
   try {
@@ -6249,7 +6379,7 @@ function render3D(dt) {
   const boat = onBoat();
   if (REAL && frameNo % 2 === 0) updateRealBoats(dt * 2, 180);   // 港裡的漁船跟著浪起伏
   if (REAL) updateLandmarks(dt);
-  updateEnvMats(dt); updateSmoke(dt); updateRace(dt);
+  updateEnvMats(dt); updateSmoke(dt); updateRace(dt); updateTask(dt); updatePeople(dt);
   // 腳下地面高度（慢慢跟上，走上坡下坡不會抖）
   const gh = groundH(P.x * TX, P.y * TZ);
   camGround = camGround == null ? gh : camGround + (gh - camGround) * Math.min(1, dt * 8);

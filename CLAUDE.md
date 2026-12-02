@@ -122,6 +122,8 @@
 - 狀態 `state`：walk → charge → cast → wait → bite → fight → land（引拔：魚頭朝上掛在線上被吊到面前 `CFG.landFly`，再演掙扎 `L.mode`）→ caught；搏鬥資料在 `F`、動畫資料在 `L`。
 - 水族箱 `S.tank`（背包「水族箱」分頁，最多 `TANK_N` 條）：`toTank()` 從漁獲放進去（最大那條）、`tankView()` 畫面上的魚在缸裡游（canvas 動畫，顏色跟著時間）、`tankIncome()` 觀賞門票（依魚的價值，`S.tankAt` 記上次結算）。
 - 今日挑戰 `S.daily`（`daily()` 依日期 `today()` 產生三個 `newDaily()`：指定魚或尺寸、釣法或時段、幾種不同的魚），`dailyCheck()` 釣到時檢查，完成直接給獎金；顯示在釣況視窗 `dailyBox()`。
+- 新手任務 `TUT`／`S.tut`（6 步：下竿 → 挫竿 → 拉上來 → 魚市場 → 釣具行 → 騎車去餐廳，`tutDone(k)` 在 `castNow`、`hookFx`、`endFight`、`openShop` 觸發；完成給 $500、`S.tut = 99`；舊存檔釣過魚的直接算完成）。左上任務卡 `#task`（`updateTask()`，教完後顯示今日挑戰，點一下看釣況），有目標的步驟畫面上方有指路箭頭 `#taskArrow`。
+- 路人和老釣客 `PEOPLE`（`buildPeople()`／`updatePeople()`）：22 個路人沿出生點 260 公尺內的路走、到底折返（160 公尺外不畫）；7 位戴斗笠的老釣客坐在港池邊釣魚，走近 3 公尺會說今天的釣況（活躍的魚、潮汐、計時賽、魚市場、魷魚船；每位 90 秒說一次）。人物是 `personParts()` 合成的簡單造型，衣服跟頭分兩個 InstancedMesh（材質也要分開，同一個材質有沒有每個人的顏色會出錯）。
 - 背包 `bag`（`moyu.bag`）與金錢、裝備、圖鑑 `S`（`moyu.save`）存在 localStorage。
 - 雲端存檔：在 claude.ai 測試網頁（artifact）上玩時，`saveAll()` 也把進度寫到每個人私人的 `data/users/<id>/moyu`（`cloudSave()`，需要 artifact 的 `db`、`user` 能力）；開啟時比較 `S.at`，雲端比較新就讀回來。一般網址沒有 `window.claude`，只用 localStorage。
 - 新增存檔欄位時要給預設值（`S` 的初始值或讀檔後補上），舊存檔才不會壞掉。
