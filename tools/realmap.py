@@ -145,6 +145,9 @@ roadU = unary_union([l.buffer(w / 2 + .5, cap_style=2) for l, w, k, br in roads 
 blocked = unary_union([waterU, roadU.buffer(.8), unary_union([b['g'].buffer(1.2) for b in buildings]), unary_union(parks + parking + woods)])
 # 廟前要留廟埕、市場旁邊留空地：補的房子不要蓋太近
 blocked = blocked.union(unary_union([b['g'].buffer(10 if b['kind'] == 'place_of_worship' else 4) for b in buildings if b['kind'] in ('place_of_worship', 'marketplace')]))
+# 出生點旁邊是港邊廣場：80 公尺內不補房子（座標是上一版的出生點）
+PLAZA = (602.5, 725.0, 80)
+blocked = blocked.union(Point(PLAZA[0], PLAZA[1]).buffer(PLAZA[2]))
 added = []
 if town is not None:
     tp = prep(town)
@@ -165,7 +168,7 @@ if town is not None:
                         corners = [(cx + dx * a * fw / 2 + nx * b * dp / 2, cz + dz * a * fw / 2 + nz * b * dp / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                         g = Polygon(corners)
                         if not FRAME.contains(g) or g.intersects(blocked): continue
-                        lv = rnd.choices([2, 3, 4, 5], [2, 6, 5, 2])[0]
+                        lv = rnd.choices([1, 2, 3, 4, 5], [1, 3, 4, 3, 2])[0]   # 樓層高低打散，不要整排一樣
                         added.append({'g': g, 'name': None, 'kind': 'house', 'levels': lv, 'height': None, 'osm': False})
                         blocked = blocked.union(g.buffer(.6))
                 s += fw + rnd.choice([0, 0, .5, 1, 3])
@@ -318,7 +321,7 @@ for g in parks:   # 公園裡種一些樹
 basinRings = [ring(g) for g in (basin if basin else [])]
 out = {'name': '竹圍漁港', 'W': W, 'H': H, 'tiles': rle(tiles), 'bld': bld, 'roads': rd, 'quays': quayRings, 'basin': basinRings,
        'trees': treeList, 'spawn': [round(spawn[0], 2), round(spawn[1], 2), round(yaw, 3)], 'shopName': SHOPNAME,
-       'origin': [lat0, lon0, X0, Y1]}
+       'origin': [lat0, lon0, X0, Y1], 'plaza': list(PLAZA)}
 json.dump(out, open(sys.argv[2], 'w'), ensure_ascii=False, separators=(',', ':'))
 print('W H', W, H, 'bytes', len(json.dumps(out, ensure_ascii=False, separators=(',', ':'))), 'tiles rle', len(out['tiles']), 'roads', len(rd), 'trees', len(treeList))
 

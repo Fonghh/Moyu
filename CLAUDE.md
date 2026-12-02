@@ -41,6 +41,9 @@
     - 停好的機車 `buildParkedScooters()`／`PARK`：遠的是方塊版（分塊），身邊 26 公尺內最多 12 台換成 Blender 精細機車（`assets/scooter_paint.glb` 白色車殼依每台顏色染＋`scooter_rest.glb` 其他零件），`updateParked()` 每 0.3 秒（真實時間）挑一次。
     - 港邊 `buildHarbourProps()`：繫船柱、保麗龍箱、塑膠籃、漁網、纜繩、浮球。
     - 共用：`colGeo()` 合併有顏色的零件（`pBox`／`pCyl`／`pBall`），`instGeo()` 分塊放很多個（遠的不畫，距離乘上畫質的 `QUALITY[].lod`）。
+  - 出生點港邊廣場 `buildPlaza()`（`REAL.plaza` 中心＋半徑；`tools/realmap.py` 的 `PLAZA` 80 公尺內不補房子）：人字磚地、藍色魚紋欄杆（每隔一段留缺口可到岸邊釣魚）、藍色擋車柱、高路燈、長椅、溜滑梯和盪鞦韆。
+  - 建築外觀四種風格（`facadeTex(lit, style)`，群組 1／3／4／5）：二丁掛磁磚、洗石子、紅磚、鐵皮（矮房子），店家維持磁磚；補上的房子樓層 1～5 層打散。
+  - 地面：柏油 `asphaltTex()`（碎石、補丁、裂縫）、人行道人字磚 `paverTex()`、地形細節 `groundDetailTex()`（斑塊、砂粒、油漬），貼圖座標都用世界座標。
   - 地圖很大：地形網格放粗（`GSX`/`GSZ`）、`chunked()` 分塊 96 公尺、樹有距離 LOD；魚生在玩家 110 公尺內，150 公尺外的會換到身邊（`spawnShadow()`／`churnFish()`）；大地圖點一下可以直接走過去。真實地圖的水泥地靠水也不畫成沙灘色。
 - 地形 `T`／`TILES`（顏色、能不能走、水域種類）；`genMap()` 產生地圖。
 - 魚種 `FISH`（水域、稀有度 `rar`、尺寸、`price`、畫圖參數）；稀有度 `RAR`。
