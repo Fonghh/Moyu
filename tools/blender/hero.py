@@ -7,15 +7,19 @@ from shape import *
 
 H0 = 1.33   # 頭的中心高度（全身約 1.6，加帽子約 1.66；頭高約 0.4 → 4 頭身）
 
+def Mh(name, hexs, *a, **k):
+    """材質＋記住原本的色碼（匯出 glb 前寫回 Base Color，不然匯出器讀不到接在節點上的顏色）"""
+    m = M(name, hexs, *a, **k); m['hex'] = hexs; return m
+
 def mats():
     return dict(
-        skin=M('skin', '#f7d9c4', .6), blush=M('blush', '#f4a9a0', .75), eye=M('eye', '#3b2b25', .25), shine=M('shine', '#ffffff', .2, emit='#ffffff'),
-        brow=M('brow', '#4a3529', .6), lip=M('mouth', '#b8665c', .6),
-        hair=M('hair', '#4a3529', .55),
-        hood=M('hoodie', '#ece3d3', .9), hood2=M('hoodie_dark', '#ddd2bf', .9), shirt=M('shirt', '#f7f6f1', .85),
-        navy=M('navy', '#2d3f72', .75), navy2=M('navy_light', '#3a5088', .75), white=M('white', '#f6f5f0', .6),
-        blue=M('shoe_blue', '#4a6fbf', .6), sole=M('sole', '#f3f2ec', .7), zip=M('zipper', '#a39d90', .45),
-        cork=M('cork', '#c9a272', .8), rod=M('rod', '#2b3a58', .35), reel=M('reel', '#b9c0c8', .35, .5),
+        skin=Mh('skin', '#f7d9c4', .6), blush=Mh('blush', '#f4a9a0', .75), eye=Mh('eye', '#3b2b25', .25), shine=Mh('shine', '#ffffff', .2, emit='#ffffff'),
+        brow=Mh('brow', '#4a3529', .6), lip=Mh('mouth', '#b8665c', .6),
+        hair=Mh('hair', '#4a3529', .55),
+        hood=Mh('hoodie', '#ece3d3', .9), hood2=Mh('hoodie_dark', '#ddd2bf', .9), shirt=Mh('shirt', '#f7f6f1', .85),
+        navy=Mh('navy', '#2d3f72', .75), navy2=Mh('navy_light', '#3a5088', .75), white=Mh('white', '#f6f5f0', .6),
+        blue=Mh('shoe_blue', '#4a6fbf', .6), sole=Mh('sole', '#f3f2ec', .7), zip=Mh('zipper', '#a39d90', .45),
+        cork=Mh('cork', '#c9a272', .8), rod=Mh('rod', '#2b3a58', .35), reel=Mh('reel', '#b9c0c8', .35, .5),
     )
 
 def head(m):
@@ -36,17 +40,13 @@ def head(m):
 def face(hd, m):
     out = []
     for s in (-1, 1):
-        ex, ez = s * .08, H0 - .035
+        ex, ez = s * .082, H0 - .045
         p, n = front_pt(hd, ex, ez); n = (n + V(0, -1, 0)).normalized()
-        out.append(face_to(ell(.03, .012, .043, 0, 0, 0, m['eye']), p - n * .004, n))   # 眼睛：直立橢圓
-        out.append(face_to(ell(.011, .004, .014, 0, 0, 0, m['shine']), p + n * .007 + V(-s * .008, 0, .016), n))   # 大亮點
-        out.append(face_to(ell(.005, .003, .005, 0, 0, 0, m['shine']), p + n * .006 + V(s * .01, 0, -.02), n))      # 小亮點
-        bp = [front_pt(hd, ex + s * u * .022, ez + .068 + .004 * (1 - u * u), .003)[0] for u in (-1, 0, 1)]   # 短短的眉毛
+        out.append(face_to(ell(.034, .013, .049, 0, 0, 0, m['eye'], seg=20), p - n * .004, n))   # 眼睛：直立橢圓（臉上只留眼睛和眉毛）
+        out.append(face_to(ell(.012, .004, .016, 0, 0, 0, m['shine'], seg=12), p + n * .008 + V(-s * .009, 0, .019), n))   # 大亮點
+        out.append(face_to(ell(.0055, .003, .0055, 0, 0, 0, m['shine'], seg=10), p + n * .007 + V(s * .011, 0, -.023), n))      # 小亮點
+        bp = [front_pt(hd, ex + s * u * .022, ez + .078 + .004 * (1 - u * u), .003)[0] for u in (-1, 0, 1)]   # 短短的眉毛
         out.append(sweep(bp, [.004, .0055, .0035], m['brow'], R=8, n=3, name='brow'))
-        q, nn = front_pt(hd, s * .125, H0 - .082); out.append(face_to(ell(.03, .004, .018, 0, 0, 0, m['blush']), q + nn * .001, nn))   # 腮紅
-    p, n = front_pt(hd, 0, H0 - .07); out.append(face_to(ell(.011, .007, .009, 0, 0, 0, m['skin']), p + n * .002, n))   # 小鼻子
-    mp = [front_pt(hd, x, H0 - .108 + 30 * x * x, .002)[0] for x in (-.016, -.008, 0, .008, .016)]   # 小小的微笑
-    out.append(sweep(mp, [.0028, .0036, .004, .0036, .0028], m['lip'], R=8, n=3, name='mouth'))
     return join(out, 'Face')
 
 def hair(m):
@@ -68,16 +68,18 @@ def hoodie(m):
     T = loft_z([(.585, 0, .14, .2, 2.4), (.62, 0, .138, .198, 2.4), (.75, .0, .13, .186, 2.4), (.88, 0, .135, .192, 2.5),
                 (.97, 0, .135, .196, 2.6), (1.02, .005, .12, .18, 2.4), (1.06, .01, .09, .13, 2.2), (1.08, .01, .07, .085, 2)], m['hood'], name='torso')
     hem = ring_on(T, .6, .004)
-    P = [T]
+    P = [T, ell(.07, .07, .07, .17, 0, .97, m['hood']), ell(.07, .07, .07, -.17, 0, .97, m['hood'])]   # 肩膀圓圓的
+    sleeves = {}
     for s in (-1, 1):
-        P.append(sweep([V(s * .14, .0, 1.0), V(s * .2, .0, .97), V(s * .232, -.004, .87), V(s * .246, -.012, .77)], [.07, .068, .062, .062], m['hood'], R=16, name='sleeve'))
+        sl = clay([sweep([V(s * .16, .0, .99), V(s * .2, .0, .97), V(s * .232, -.004, .87), V(s * .246, -.012, .77)], [.066, .066, .062, .062], m['hood'], R=16, name='sleeve')], 'Sleeve', voxel=.006, smooth=6)
+        cf = loop([V(s * .246, -.012, .775) + V(math.cos(q) * .062, math.sin(q) * .062, 0) for q in [k / 20 * math.tau for k in range(20)]], (.014, .018), m['hood2'], name='cuff')
+        sleeves[s] = join([sl, cf], 'Sleeve_' + ('L' if s > 0 else 'R'))
     hood = [(.1, -.06, 1.07), (.14, .03, 1.08), (.11, .12, 1.07), (0, .16, 1.05), (-.11, .12, 1.07), (-.14, .03, 1.08), (-.1, -.06, 1.07)]
     P.append(sweep(hood, [.045, .055, .065, .07, .065, .055, .045], m['hood'], R=14, name='hood'))
     P.append(ell(.1, .05, .08, 0, .15, .98, m['hood']))   # 帽兜垂在背上
     body = clay(P, 'Hoodie', voxel=.006, smooth=8)
     det = [loop(hem, (.016, .012), m['hood2'], name='hem'), ell(.07, .05, .045, 0, -.07, 1.06, m['shirt'])]
     for s in (-1, 1):
-        det.append(loop([V(s * .246, -.012, .775) + V(math.cos(q) * .062, math.sin(q) * .062, 0) for q in [k / 20 * math.tau for k in range(20)]], (.014, .018), m['hood2'], name='cuff'))
         a, _ = front_pt(body, s * .04, 1.05, .01); b, _ = front_pt(body, s * .043, .97, .012); c, _ = front_pt(body, s * .045, .92, .012)
         det.append(sweep([a, b, c], [.006, .006, .006], m['white'], R=8, n=4, name='cord'))
         det.append(ell(.009, .009, .012, c.x, c.y, c.z - .01, m['white']))
@@ -85,7 +87,7 @@ def hoodie(m):
         det.append(sweep(pk, [.005, .005, .005], m['hood2'], R=6, n=3, name='pocket'))
     zp = [front_pt(body, 0, z, .002)[0] for z in (.62, .75, .88, 1.0)]
     det.append(sweep(zp, [(.004, .007)] * 4, m['zip'], R=8, n=3, up=(0, -1, 0), name='zip'))
-    return body, join(det, 'HoodieDetail')
+    return body, join(det, 'HoodieDetail'), sleeves
 
 def arms_hands(m):
     out = []
@@ -98,16 +100,16 @@ def arms_hands(m):
     return out
 
 def shorts_legs(m):
-    P = [loft_z([(.42, .004, .13, .19, 2.4), (.52, .004, .135, .195, 2.4), (.62, .004, .13, .19, 2.4)], m['navy'], name='pelvis')]
-    for s in (-1, 1): P.append(sweep([V(s * .09, .0, .56), V(s * .1, -.002, .46), V(s * .104, -.004, .4)], [.1, .1, .098], m['navy'], R=18, name='sleg'))
-    sh = clay(P, 'Shorts', voxel=.006, smooth=8)
+    sh = clay([loft_z([(.5, .004, .125, .185, 2.4), (.56, .004, .135, .195, 2.4), (.62, .004, .13, .19, 2.4)], m['navy'], name='pelvis')], 'Shorts', voxel=.006, smooth=6)
     out = [sh]
     for s in (-1, 1):
-        out.append(loop([V(s * .104, -.004, .405) + V(math.cos(q) * .1, math.sin(q) * .1, 0) for q in [k / 24 * math.tau for k in range(24)]], (.014, .011), m['navy2'], name='scuff'))
-        out.append(sweep([V(s * .2, .0, .6), V(s * .203, -.002, .5), V(s * .2, -.004, .42)], [.004] * 3, m['navy2'], R=6, n=3, name='seam'))
+        sl = clay([sweep([V(s * .09, .0, .6), V(s * .1, -.002, .48), V(s * .104, -.004, .4)], [.1, .1, .098], m['navy'], R=18, name='sleg')], 'sleg', voxel=.006, smooth=6)
+        sc = loop([V(s * .104, -.004, .405) + V(math.cos(q) * .1, math.sin(q) * .1, 0) for q in [k / 24 * math.tau for k in range(24)]], (.014, .011), m['navy2'], name='scuff')
+        sm = sweep([V(s * .2, .0, .58), V(s * .203, -.002, .5), V(s * .2, -.004, .42)], [.004] * 3, m['navy2'], R=6, n=3, name='seam')
+        out.append(join([sl, sc, sm], 'ShortLeg_' + ('L' if s > 0 else 'R')))
         leg = sweep([V(s * .1, .0, .43), V(s * .1, .004, .3), V(s * .1, .0, .16)], [.058, .058, .05], m['skin'], R=16, name='leg')
         out.append(clay([leg], 'Leg_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
-        out.append(clay([sweep([V(s * .1, 0, .2), V(s * .1, 0, .09)], [.06, .058], m['white'], R=16, name='sock')], 'Sock', voxel=.005, smooth=4))
+        out.append(clay([sweep([V(s * .1, 0, .2), V(s * .1, 0, .09)], [.06, .058], m['white'], R=16, name='sock')], 'Sock_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
     return out
 
 def shoe(s, m):
@@ -127,7 +129,7 @@ def shoe(s, m):
 
 def cap(hd, m):
     """棒球帽：圓頂（前兩片白、其他深藍）、頂上鈕扣、魚的圖案、深藍帽簷"""
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=48, ring_count=24)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=56, ring_count=18)
     o = bpy.context.object; blib._assign(o, m['navy'])
     tilt = Matrix.Rotation(-.18, 4, 'X')
     for v in o.data.vertices:
@@ -137,7 +139,6 @@ def cap(hd, m):
     crown.data.materials.append(m['white'])
     for f in crown.data.polygons:
         c = f.center - Vector((0, .02, H0 + .085)); f.material_index = 1 if (c.y < 0 and abs(math.atan2(c.x, -c.y)) < .7 and c.z > -.03) else 0
-    subsurf(crown, 1)
     top = max(v.co.z for v in crown.data.vertices); btn.location = (0, .0, top - .003); apply_tf(btn)
     rim = [v.co for v in crown.data.vertices if v.co.y < -.15 and abs(v.co.x) < .03]; zf = min(c.z for c in rim)
     Vs, F = [], []; Nn = 24
@@ -147,7 +148,7 @@ def cap(hd, m):
         outer = inner + d * L; zi = zf + .006 - .03 * (1 - math.cos(a)); zo = zi - .01 - .02 * math.sin(a) ** 2
         Vs += [(inner.x, inner.y, zi), (outer.x, outer.y, zo)]
     for i in range(Nn): F.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
-    br = mesh_from(Vs, F, m['navy'], smooth=True, name='brim'); solid(br, .014, 0); subsurf(br, 2)
+    br = mesh_from(Vs, F, m['navy'], smooth=True, name='brim'); solid(br, .014, 0); subsurf(br, 1)
     parts = [crown, btn, br]
     # 魚的圖案（凸起的刺繡感）
     fish = [(.04 * math.cos(q), 0, .018 * math.sin(q) * (1 - .3 * math.cos(q))) for q in [k / 20 * math.tau for k in range(20)]]
@@ -193,13 +194,13 @@ def rod(m):
 def build():
     reset(); blib._MATS.clear(); m = mats()
     hd = head(m); fc = face(hd, m); hr = hair(m)
-    hb, hdet = hoodie(m)
+    hb, hdet, sleeves = hoodie(m)
     hands = arms_hands(m)
     lower = shorts_legs(m)
     shoes = [shoe(s, m) for s in (-1, 1)]
     cp = cap(hd, m); bg = bag(hb, m); rd = rod(m)
     groups = {'Hero_Body': [hd, fc, hr] + hands + [o for o in lower if o.name.startswith(('Leg', 'Sock'))],
-              'Hero_Clothes': [hb, hdet] + [o for o in lower if not o.name.startswith(('Leg', 'Sock'))] + shoes,
+              'Hero_Clothes': [hb, hdet, sleeves[1], sleeves[-1]] + [o for o in lower if not o.name.startswith(('Leg', 'Sock'))] + shoes,
               'Hero_Accessories': [cp, bg, rd]}
     root = bpy.data.objects.new('Hero_Root', None); bpy.context.scene.collection.objects.link(root)
     for cn, objs in groups.items():

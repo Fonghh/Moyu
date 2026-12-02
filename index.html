@@ -144,6 +144,7 @@
   .tb-f canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; display: block; }
   .tb-story { margin-top: 8px; line-height: 1.6; opacity: .9; font-style: italic; }
   table.xl canvas.ticon { width: 40px; height: 24px; margin-right: 4px; }
+  #actBtn.talk { background: radial-gradient(circle at 35% 30%, #ffd77a, #e0a52a 70%) !important; border-color: #9a6a12 !important; box-shadow: 0 4px 0 #9a6a12, 0 6px 12px rgba(0,0,0,.25) !important; color: #3a2a08; }
   #actBtn.charge { background: radial-gradient(circle at 35% 30%, #f8b26a, #ed7d31 70%); border-color: #a8541a; box-shadow: 0 4px 0 #a8541a, 0 6px 12px rgba(0,0,0,.25); }
   /* 背包按鈕（在拉魚按鈕上方） */
   #bagBtn {
@@ -451,9 +452,9 @@
   #rideBtn, #boxBtn, #homeBtn, #bagBtn { background: var(--paper) !important; border: 2px solid var(--navy) !important; box-shadow: 0 3px 0 var(--navy), 0 5px 12px rgba(0,0,0,.25) !important; }
   #rideBtn.on { background: var(--gold) !important; }
   #rideBtn canvas { width: 34px; height: 34px; }
-  #camBtn { position: absolute; right: max(38px, calc(env(safe-area-inset-right, 0px) + 22px)); bottom: 376px; height: 34px; padding: 0 10px; border-radius: 17px; display: none;
+  #camBtn { position: absolute; right: max(38px, calc(env(safe-area-inset-right, 0px) + 22px)); bottom: 376px; height: 34px; padding: 0 10px; border-radius: 17px; display: block;
     background: var(--paper); color: var(--navy); border: 2px solid var(--navy); font: 700 12px/1 inherit; font-family: inherit; box-shadow: 0 3px 0 var(--navy); }
-  body.riding #camBtn { display: block; } body.riding #rigBtn { display: none !important; } body.boss #camBtn, body.dlgon #camBtn { display: none !important; }
+  body.riding #rigBtn { display: none !important; } body.boss #camBtn, body.dlgon #camBtn { display: none !important; }
   /* 計時賽 */
   #raceHud { position: absolute; left: 50%; top: max(58px, calc(env(safe-area-inset-top, 0px) + 48px)); transform: translateX(-50%); display: none; text-align: center; pointer-events: none;
     background: rgba(251,246,234,.92); color: var(--ink); border: 2px solid var(--navy); border-radius: 12px; padding: 4px 14px; font-variant-numeric: tabular-nums; }
@@ -551,7 +552,7 @@
   <div id="bigcue"></div>
   <div id="flashFx"></div>
   <div id="miniBox" title="地圖"><div class="mt">地圖</div><canvas id="mini"></canvas></div>
-  <button id="camBtn" title="視角（V）">車後視角</button>
+  <button id="camBtn" title="視角（V）">第一人稱</button>
   <button id="rideBtn" title="機車（F）"><canvas id="rideIcon" width="96" height="96"></canvas></button>
   <button id="boxBtn" title="釣具箱"><canvas id="boxIcon" width="12" height="12"></canvas></button>
   <button id="homeBtn" title="回城"><canvas id="homeIcon" width="12" height="12"></canvas></button>
@@ -1178,7 +1179,7 @@ function addDex(b) { const d = S.dex[b.id] || (S.dex[b.id] = { n: 0, max: 0 }); 
 if (!hadSave) bag.forEach(addDex);   // 舊存檔：用背包補圖鑑
 S.opt = Object.assign({ sound: true, motion: false, vib: true, music: true }, S.opt);
 if (S.tut == null) S.tut = Object.keys(S.dex || {}).length ? 99 : 0;
-S.raceBest = S.raceBest || 0; S.driftBest = S.driftBest || 0; S.cam3 = !!S.cam3;
+S.raceBest = S.raceBest || 0; S.driftBest = S.driftBest || 0; if (S.cam3v !== 1) { S.cam3 = true; S.cam3v = 1; } S.cam3 = !!S.cam3;   // 第三人稱（走路、騎車共用）
 S.log = S.log || {};   // 釣魚筆記
 S.opt.rig = S.opt.rig || 'float';   // 浮釣 / 沉底
 S.tank = (S.tank || []).filter(b => FISH_BY[b.id]);   // 水族箱裡的魚   // 設定：音效、體感拋竿
@@ -1258,11 +1259,10 @@ function toggleRide() {
     if (onBoat()) { toast('在船上不能騎車'); return; }
     const far = ride.park && Math.hypot(ride.park[0] - P.x * TX, ride.park[1] - P.y * TZ) > 6;
     ride.on = true; ride.v = 0; ride.vx = ride.vz = 0; ride.st = 0; ride.hb = false; ride.cam3 = !!S.cam3; ride.camYaw = yaw; hideHint();
-    $('camBtn').textContent = ride.cam3 ? '第一人稱' : '車後視角';
     toast(!ride.told ? '上車！左下搖桿：上推油門、下拉煞車、左右轉彎。高速轉彎時按住右下「甩尾」，放開加速！' : far ? '把機車牽過來了，出發！' : '出發！');
     ride.told = true;
   }
-  $('rideBtn').classList.toggle('on', ride.on);
+  $('rideBtn').classList.toggle('on', ride.on); camLabel();
 }
 const rideOK = (x, y) => free(x, y) && !TILES[tileAt(Math.floor(x), Math.floor(y))].water;   // 機車不能下水
 const rideTile = (x, y) => tileFree(x, y) && !TILES[tileAt(Math.floor(x), Math.floor(y))].water;
@@ -1321,8 +1321,8 @@ function rideStep(dt, vi) {
     }
   }
   // 騎到店門口：停車進店
-  const ax = P.x + fx * 1.3 / TX, ay = P.y + fz * 1.3 / TZ, bi = REAL ? bldAt(ax * TX, ay * TZ, .7) : -1;
-  const shopHere = TILES[tileAt(Math.floor(ax), Math.floor(ay))].shop || (bi >= 0 && BLD[bi].shop);
+  const ax = P.x + fx * 1.3 / TX, ay = P.y + fz * 1.3 / TZ;
+  const shopHere = !REAL && TILES[tileAt(Math.floor(ax), Math.floor(ay))].shop;   // 真實地圖：跟門口的老闆交談才開店
   if (shopHere && fwd > 0 && fwd < 9) { if (!shopTouch) { shopTouch = true; keys.clear(); joyRelease(); toggleRide(); openShop(shopHere); } }
   else shopTouch = false;
   // 輪胎煙、胎痕
@@ -1412,7 +1412,7 @@ function updateRace(dt) {
   const ar = $('raceArrow'); ar.classList.add('on'); ar.style.transform = `rotate(${-rel}rad)`;
 }
 // ---- 新手任務：一步一步帶完釣魚、賣魚、買裝備、騎車、料理；有目標的步驟畫面上方有箭頭指路 ----
-const shopPos = k => { const b = REAL ? BLD.find(b => b.shop === k) : null; return b ? [b.cx, b.cz] : null; };
+const shopPos = k => { const kp = KEEPERS.find(q => q.kind === k); if (kp) return [kp.x, kp.z]; const b = REAL ? BLD.find(b => b.shop === k) : null; return b ? [b.cx, b.cz] : null; };
 const TUT = [
   { t: '走到港邊（欄杆的缺口），面向水面，按住「下竿」往下拉再往上甩', tg: () => REAL && REAL.plaza ? [SPAWN.x * TX - Math.sin(REAL.spawn[2]) * 9, SPAWN.y * TZ - Math.cos(REAL.spawn[2]) * 9] : null },
   { t: '盯著浮標：魚吞餌、出現金色光圈時，在拉竿鍵上往上甩＝挫竿' },
@@ -1445,7 +1445,9 @@ function updateTask(dt) {
   if (showA) { const a = Math.atan2(-(tg[0] - P.x * TX), -(tg[1] - P.y * TZ)), cy = ride.on ? (ride.camYaw ?? yaw) : yaw, rel = Math.atan2(Math.sin(a - cy), Math.cos(a - cy)); ar.style.transform = `rotate(${-rel}rad)`; }
 }
 // 第三人稱視角：飆車時從車後面看（看得到車尾滑出去）
-function toggleCam() { ride.cam3 = !ride.cam3; S.cam3 = ride.cam3; saveAll(); $('camBtn').textContent = ride.cam3 ? '第一人稱' : '車後視角'; }
+function toggleCam() { S.cam3 = !S.cam3; ride.cam3 = S.cam3; saveAll(); camLabel(); }
+function camLabel() { $('camBtn').textContent = S.cam3 ? '第一人稱' : ride.on ? '車後視角' : '第三人稱'; }
+camLabel();
 
 cvEl.addEventListener('pointerdown', e => {
   if (boss) return;
@@ -1542,7 +1544,7 @@ document.addEventListener('keydown', e => {
   if (k === 'r') { toggleRig(); return; }
   if (k === 'h') { goHome(); return; }
   if (k === 'f') { toggleRide(); return; }
-  if (k === 'v' && ride.on) { toggleCam(); return; }
+  if (k === 'v') { toggleCam(); return; }
   keys.add(k);
   if (k.startsWith('arrow')) e.preventDefault();
 });
@@ -1566,7 +1568,7 @@ $('info').addEventListener('click', () => openConditions());   // 點時間看�
 function goHome() {
   if (boss || state === 'fight' || state === 'bite' || state === 'land' || state === 'caught') return;
   if (state !== 'walk') stopFishing();
-  P.x = SPAWN.x; P.y = SPAWN.y; yaw = REAL ? REAL.spawn[2] : -Math.PI / 2; pitch = -0.28; lastTile = T.PATH;
+  P.x = SPAWN.x; P.y = SPAWN.y; yaw = REAL ? REAL.spawn[2] : -Math.PI / 2; pitch = -0.28; lastTile = T.PATH; HERO.yaw = yaw + Math.PI;
   toast(REAL ? '回到竹圍漁港：前面是港池，背後是海鮮餐廳街，魚市場在北邊一點' : '回到海邊小鎮：左手邊魚市場、釣具行，右手邊遊藝場、餐廳，前面是碼頭');
 }
 $('logo').addEventListener('click', () => setBoss(true));
@@ -2065,6 +2067,7 @@ let earlyT = -9;
 function press(e) {
   if (boss) return;
   if (state === 'charge' && S.opt.motion) { state = 'walk'; toast('取消拋竿'); return; }
+  if (state === 'walk' && talkable()) { talkNow(); return; }   // 店家老闆面前：交談（開店）
   if (state === 'walk' && ride.on) { ride.hb = true; return; }   // 騎車時：按住甩尾（手煞車）
   if (state === 'walk') {
     if (!aimSpot(1)) { toast('前面拋不到水，轉向水面再下竿'); return; }
@@ -3379,7 +3382,7 @@ function update(dt) {
       // 看前方一點：撞到店門就進店；船開不進去的水域給提示
       const l = Math.hypot(wx, wz) || 1;
       const ax = P.x + wx / l * .8 / TX, ay = P.y + wz / l * .8 / TZ, ahead = tileAt(Math.floor(ax), Math.floor(ay));
-      const bi = REAL ? bldAt(ax * TX, ay * TZ, .7) : -1, shopHere = TILES[ahead].shop || (bi >= 0 && BLD[bi].shop);
+      const shopHere = !REAL && TILES[ahead].shop;   // 真實地圖改成跟門口的老闆交談（不會一碰牆就跳視窗）
       if (shopHere) {
         if (!shopTouch) { shopTouch = true; keys.clear(); joyRelease(); openShop(shopHere); }
       } else shopTouch = false;
@@ -3388,7 +3391,7 @@ function update(dt) {
         toast(`${BOATS[S.boat - 1].name}開不進${WATER_NAME[TILES[ahead].water]}，要漁船才行`);
       }
       P.walkT += dt;
-    } else shopTouch = false;
+    }   // 停下來不重設 shopTouch：要先走離店門，才會再打開（不然關掉視窗一動又跳出來）
     P.moving = moving && !ride.on;
   } else if (state === 'charge') {
     P.moving = false; chargeT += dt;   // 蓄力中可以轉頭瞄準
@@ -5151,6 +5154,7 @@ function buildRealTown() {
   // 晚上開著的店，門口地上也有一圈光
   buildStreetLamps(shopPools.concat(INTS.filter((it, k) => k % 2 === 0).map(it => { const x = it.x + it.nx * 1.8, z = it.z + it.nz * 1.8; return [x, z, 5, groundH(x, z)]; })));
   buildInteriors(); buildFacadeProps(); buildStreetProps(); buildHarbourProps(); buildPlaza();
+  buildKeepers(signs);
   // ---- 馬路：柏油、人行道、白色標線 ----
   {
     const RP = [], RC = [], RI = [], LP = [], LU = [], LI = [], WP = [], WC = [], WI = [];   // 柏油路、標線、人行道
@@ -5917,6 +5921,139 @@ const rodSegs = [];
   var rodTip = new THREE.Object3D(); rodTip.position.y = .4; parent.add(rodTip);
 }
 
+// ---- 主角（tools/blender/hero.py＋hero_rig.py → assets/chars/hero.glb）----
+// 零件掛在 9 根骨頭上（root、hips、chest、head、arm_L/R、thigh_L/R），動畫做在模型裡：Idle Walk Run Cast Hold Reel Cheer Sit Wave
+// 第三人稱時看得到；手上的釣竿 rodRig 搬到 rodHold（跟著右手的位置、朝向身體前方）
+const HERO_S = (REAL ? REAL_EYE : CFG.eye) / 1.75 * 1.02;
+const hero = new THREE.Group(); hero.visible = false; scene.add(hero);
+const rodHold = new THREE.Group(); scene.add(rodHold);
+const HERO = { rig: null, yaw: 0, k3: 0 };
+let heroSrc = null;
+function loadHeroModel() {
+  if (!gltfLoader) return Promise.resolve(null);
+  return heroSrc || (heroSrc = new Promise(res => gltfLoader.load('assets/chars/hero' + ASSET_EXT, g => {
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      const m = o.material;   // 模型的顏色是線性的，遊戲畫面沒有 sRGB 轉換，要轉回來（不然會暗一截）
+      if (!m.userData.srgb) { m.userData.srgb = 1; m.color.convertLinearToSRGB(); if (m.emissive) m.emissive.convertLinearToSRGB(); m.metalness = 0; m.roughness = Math.max(.6, m.roughness); }
+    });
+    const rod = g.scene.getObjectByName('FishingRod'); if (rod) rod.visible = false;   // 背後的釣竿：遊戲裡釣竿拿在手上
+    res(g);
+  }, undefined, () => res(null))));
+}
+// 複製一個人（零件整塊跟骨頭動，直接 clone 就好）；recolor 依材質名字換顏色（店家老闆）
+function makeRig(g, recolor) {
+  const s = g.scene.clone(true);
+  if (recolor) s.traverse(o => { if (o.isMesh && recolor[o.material.name]) { o.material = o.material.clone(); o.material.color.set(recolor[o.material.name]); } });
+  const mix = new THREE.AnimationMixer(s), acts = {};
+  for (const c of g.animations) acts[c.name] = mix.clipAction(c);
+  return { s, mix, acts, cur: null, armR: s.getObjectByName('arm_R') };
+}
+function playAct(R, name, fade = .2, once = false) {
+  if (!R || R.cur === name || !R.acts[name]) return R && R.acts[R.cur];
+  const a = R.acts[name], old = R.acts[R.cur];
+  a.reset(); a.paused = false; a.timeScale = 1; a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.play();
+  if (old) a.crossFadeFrom(old, fade, false);
+  R.cur = name; return a;
+}
+loadHeroModel().then(g => { if (!g) return; HERO.yaw = yaw + Math.PI; HERO.rig = makeRig(g); HERO.rig.s.scale.setScalar(HERO_S); hero.add(HERO.rig.s); playAct(HERO.rig, 'Idle'); });
+function heroAnim() {
+  if (ride.on) return 'Sit';
+  if (state === 'charge' || state === 'cast') return 'Cast';
+  if (state === 'wait' || state === 'bite') return 'Hold';
+  if (state === 'fight') return 'Reel';
+  if (state === 'land' || state === 'caught') return 'Cheer';
+  const sp = Math.hypot(mv.f, mv.s);
+  return P.moving && !onBoat() && sp > .08 ? (sp > .72 ? 'Run' : 'Walk') : 'Idle';
+}
+function updateHero(dt, boat, rk) {
+  const R = HERO.rig;
+  hero.visible = !!R && !boat && (ride.on ? !!ride.cam3 : HERO.k3 > .5);
+  if (!hero.visible) return;
+  // 面向：走路看移動方向；釣魚、騎車看視線方向
+  let want = HERO.yaw;
+  if (ride.on || state !== 'walk') want = yaw + Math.PI;
+  else if (P.moving) {
+    const wx = -Math.sin(yaw) * mv.f + Math.cos(yaw) * mv.s, wz = -Math.cos(yaw) * mv.f - Math.sin(yaw) * mv.s;
+    if (Math.hypot(wx, wz) > .05) want = Math.atan2(wx, wz);
+  }
+  HERO.yaw += Math.atan2(Math.sin(want - HERO.yaw), Math.cos(want - HERO.yaw)) * Math.min(1, dt * (ride.on ? 30 : 12));
+  if (ride.on) {   // 坐在機車後座（機車的位置在人前面 0.55 公尺）
+    const lean = clamp(ride.st * .16 * rk + (ride.lat || 0) * -.025, -.45, .45);
+    hero.position.set(P.x * TX + Math.sin(yaw) * .12, camGround + .2 * HERO_S, P.y * TZ + Math.cos(yaw) * .12); hero.rotation.set(0, yaw + Math.PI, lean, 'YXZ');
+  } else { hero.position.set(P.x * TX, camGround, P.y * TZ); hero.rotation.set(0, HERO.yaw, 0); }
+  const nm = heroAnim(), a = playAct(R, nm, nm === 'Cast' ? .12 : .22, nm === 'Cast');
+  if (nm === 'Cast' && a) {   // 蓄力時停在舉竿的那一格，放開才甩出去
+    if (state === 'charge') { a.paused = true; a.time = .3 * clamp(chargeT * 4, 0, 1); }
+    else a.paused = false;
+  }
+  if (nm === 'Walk' || nm === 'Run') R.acts[nm].timeScale = clamp(Math.hypot(mv.f, mv.s) / (nm === 'Run' ? .9 : .5), .6, 1.3);
+  R.mix.update(dt);
+}
+// ---- 店家老闆：站在店門口，走近按「交談」開店（不再一碰到牆就自動開，騎車撞進去也不會卡住）----
+const KEEPERS = []; let talkTo = null;
+const KEEP_LOOK = {   // 用主角的模型換顏色
+  market: { hoodie: '#8fc1e3', hoodie_dark: '#78abd0', navy: '#2f6fb8', navy_light: '#3d7cc4', hair: '#2b211c', bag: 0 },
+  restaurant: { hoodie: '#f4f2ec', hoodie_dark: '#e2ded4', navy: '#3b3b3b', navy_light: '#4a4a4a', shoe_blue: '#333333', hair: '#1e1a18', bag: 0 },
+  tackle: { hoodie: '#a7b58a', hoodie_dark: '#909e74', navy: '#4a5a3a', navy_light: '#5b6b48', hair: '#7a7a76', skin: '#e8bf9c', bag: 1 },
+  slot: { hoodie: '#e07a6a', hoodie_dark: '#c96858', navy: '#5a2f7a', navy_light: '#6b3c8c', shoe_blue: '#d9a62e', hair: '#3a2618', bag: 0 },
+};
+function nameTag(text) {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 72; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(22,50,79,.88)'; x.beginPath(); const r = 30;
+  x.moveTo(r, 6); x.lineTo(320 - r, 6); x.arc(320 - r, 36, 30, -Math.PI / 2, Math.PI / 2); x.lineTo(r, 66); x.arc(r, 36, 30, Math.PI / 2, Math.PI * 1.5); x.fill();
+  x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 160, 38);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  sp.scale.set(1.6, .36, 1); return sp;
+}
+function buildKeepers(signs) {
+  const done = {};
+  for (const sg of signs) {
+    if (!sg.shop || done[sg.shop] || !NPC[sg.shop]) continue; done[sg.shop] = 1;
+    const b = sg.best, o = pushOut(b.mx + b.nx * 1.4, b.mz + b.nz * 1.4, .4);
+    const k = { kind: sg.shop, x: o[0], z: o[1], ry: Math.atan2(b.nx, b.nz), g: new THREE.Group(), R: null, waveT: 0, near: false, told: false };
+    k.g.position.set(k.x, groundH(k.x, k.z), k.z); k.g.rotation.y = k.ry; scene.add(k.g);
+    k.tag = nameTag(NPC[sg.shop].who + '・' + NPC[sg.shop].title); k.tag.position.y = 2.1 * HERO_S; k.g.add(k.tag);
+    KEEPERS.push(k);
+  }
+  loadHeroModel().then(g => {
+    if (!g) return;
+    for (const k of KEEPERS) {
+      const L = KEEP_LOOK[k.kind] || {};
+      k.R = makeRig(g, L); k.R.s.scale.setScalar(HERO_S); k.g.add(k.R.s);
+      if (!L.bag) { const bg = k.R.s.getObjectByName('Bag'); if (bg) bg.visible = false; }
+      playAct(k.R, 'Idle'); k.R.mix.update(Math.random() * 2);
+    }
+  });
+}
+const talkable = () => !!talkTo && (!ride.on || Math.abs(ride.v) < 3);
+function talkNow() {
+  const k = talkTo; if (!k) return;
+  if (ride.on) toggleRide();
+  keys.clear(); joyRelease(); haptic([15]);
+  openShop(k.kind);
+}
+function updateKeepers(dt) {
+  talkTo = null;
+  const px = P.x * TX, pz = P.y * TZ; let best = 3.2;
+  for (const k of KEEPERS) {
+    const d = Math.hypot(k.x - px, k.z - pz);
+    k.g.visible = d < 70; if (!k.g.visible) continue;
+    if (d < best && state === 'walk' && !onBoat()) { best = d; talkTo = k; }
+    const near = d < 7;
+    if (k.R) {
+      if (near && !k.near) { playAct(k.R, 'Wave', .3); k.waveT = 2.4; }   // 看到人走過來就招手
+      if ((k.waveT -= dt) < 0 && k.R.cur === 'Wave') playAct(k.R, 'Idle', .4);
+      if (d < 35) k.R.mix.update(dt);
+      const want = near ? Math.atan2(px - k.x, pz - k.z) : k.ry;   // 轉頭面向客人
+      k.g.rotation.y += Math.atan2(Math.sin(want - k.g.rotation.y), Math.cos(want - k.g.rotation.y)) * Math.min(1, dt * 4);
+    }
+    k.near = near;
+  }
+  if (talkTo && !talkTo.told) { talkTo.told = true; toast(`${NPC[talkTo.kind].who}：歡迎光臨！按右下「交談」看看`); }
+}
+
 // ---- 浮標、釣線、波紋、瞄準圈、水花、拉上來的魚 ----
 const bobber = new THREE.Group();
 {
@@ -6399,10 +6536,19 @@ function render3D(dt) {
       camera.position.set(o[0], camGround + 2.1 + rumble, o[1]);
     } else camYawNow = yaw + (ride.camYaw - yaw) * .35;
   }
+  const want3 = !!S.cam3 && !ride.on && !boat && state !== 'land' && !!HERO.rig;
+  HERO.k3 += ((want3 ? 1 : 0) - HERO.k3) * Math.min(1, dt * 6);
+  if (HERO.k3 > .002) {
+    const E = HERO_S, d = 4.2 * E, cp = Math.cos(pitch);
+    const o = pushOut(P.x * TX + Math.sin(yaw) * cp * d + Math.cos(yaw) * .35 * E, P.y * TZ + Math.cos(yaw) * cp * d - Math.sin(yaw) * .35 * E, .3);
+    const cy = Math.max(camGround + .7 * E, camGround + 1.8 * E - Math.sin(pitch) * d), k = HERO.k3, cpos = camera.position;
+    cpos.set(cpos.x + (o[0] - cpos.x) * k, cpos.y + (cy - cpos.y) * k, cpos.z + (o[1] - cpos.z) * k);
+  }
   camKick = Math.max(0, camKick - dt * .35); camera.rotation.set((ride.on && ride.cam3 ? Math.min(pitch, -.18) : pitch) - camKick + (Math.random() - .5) * shake, camYawNow + (Math.random() - .5) * shake, boat ? Math.sin(gameT * 1.1) * .02 : ride.on ? -ride.st * .09 * rk : 0, 'YXZ');
   const fov = 70 + rk * 10 + (ride.boostT > 0 ? 6 : 0) - (state === 'land' ? 10 : 0);   // 騎越快視角越廣；魚拉上來時鏡頭推近
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   updateScooter(dt, rk); if (REAL) updateParked(dt);
+  updateHero(dt, boat, rk); updateKeepers(dt);
   camera.updateMatrixWorld();
 
   boats.forEach((b, k) => { b.visible = boat && S.boat - 1 === k; });
@@ -6434,6 +6580,12 @@ function render3D(dt) {
   let dy = yaw - lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); lastYaw = yaw;
   rodSway += (clamp(dy / Math.max(dt, .001) * .035, -.1, .1) - rodSway) * Math.min(1, dt * 8);
   rodRig.position.x = .34 + rodSway; rodRig.rotation.y = rodSway * 1.5;
+  if (hero.visible && !ride.on) {   // 第三人稱：釣竿拿在主角右手
+    if (rodRig.parent !== rodHold) { rodHold.add(rodRig); rodRig.scale.setScalar(1.15 * HERO_S); hand.visible = false; }
+    rodRig.position.set(0, 0, 0); rodRig.rotation.y = 0;
+    HERO.rig.armR.updateWorldMatrix(true, false);
+    rodHold.position.copy(HERO.rig.armR.localToWorld(V2.set(0, -.36, .05))); rodHold.rotation.set(0, HERO.yaw + Math.PI, 0); rodHold.updateMatrixWorld(true);
+  } else if (rodRig.parent !== camera) { camera.add(rodRig); rodRig.position.set(.34, -.4, -.52); rodRig.scale.setScalar(.8); hand.visible = true; }
   rodRig.updateMatrixWorld(true);
   const tip = rodTip.getWorldPosition(V1);
 
@@ -6723,7 +6875,9 @@ function render3D(dt) {
 let lastHud = '';
 function updateHud() {
   let btn = '', label = '';
-  if (state === 'charge') { btn = 'charge'; label = '放開拋竿<small>力道 ' + Math.round(castPower() * 100) + '%</small>'; }
+  if (state === 'walk' && talkable()) { btn = 'talk'; label = '交談<small>' + NPC[talkTo.kind].who + '・' + NPC[talkTo.kind].title + '</small>'; }
+  else if (state === 'walk' && ride.on) { btn = ride.hb ? 'fight hold' : 'fight'; label = '甩尾<small>按住</small>'; }
+  else if (state === 'charge') { btn = 'charge'; label = '放開拋竿<small>力道 ' + Math.round(castPower() * 100) + '%</small>'; }
   else if (state === 'walk') {
     btn = aimSpot(1) ? '' : 'dim';
     label = '下竿<small>' + (S.bait === 'bread' ? '麵包屑' : LURE_BY[S.bait] ? LURE_BY[S.bait].name + '（誘餌）' : BAIT_BY[S.bait].name + '×' + (S.baits[S.bait] || 0)) + '</small>';
@@ -6731,7 +6885,6 @@ function updateHud() {
   else if ((state === 'cast' || state === 'wait') && spot && spot.rig === 'lure') { btn = 'wait' + (holding ? ' hold' : ''); label = '收線<small>收一收、停一停</small>'; }
   else if (state === 'cast' || state === 'wait') { btn = 'wait'; label = '收竿<small>' + (spot && spot.rig === 'bottom' ? '看竿尖…' : '等魚上鉤…') + '</small>'; }
   else if (state === 'bite') { btn = 'bite'; label = '挫竿！<small>往上甩</small>'; }
-  if (state === 'walk' && ride.on) { btn = ride.hb ? 'fight hold' : 'fight'; label = '甩尾<small>按住</small>'; }
   else if (state === 'fight') {
     btn = 'fight' + (holding ? ' hold' : ''); label = '收線<small>按住捲線</small>';
     $('fcue').textContent = F.drag ? '嘶——捲線器在出線！' : fightCue(F);
@@ -6742,7 +6895,7 @@ function updateHud() {
     $('fDur').style.width = (hp * 100).toFixed(1) + '%';
     $('fDur').style.background = hp > .5 ? '#7ee081' : hp > .25 ? '#ffc94d' : '#ff6b6b';
     $('fDurN').textContent = `${Math.ceil(F.hp == null ? LINES[S.line - 1].hp : F.hp)}/${LINES[S.line - 1].hp}`;
-  } else { btn = 'dim'; label = '下竿'; }
+  } else if (!label) { btn = 'dim'; label = '下竿'; }
   const nb = METHODS.filter(m => hasBuff(m.id)).length;
   const hh = gameHour(), info = `${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.floor(hh % 1 * 6) * 10).padStart(2, '0')} ${TIDE_NAME[tide().k]}・$${fmtN(S.money)}・${weather.name}` + (nb ? `・加成 ${nb}` : '') + (onBoat() ? `・${BOATS[S.boat - 1].name}` : '');
   $('bang').classList.toggle('on', state === 'bite');

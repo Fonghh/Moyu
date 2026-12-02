@@ -19,6 +19,17 @@
 - 測試網頁（artifact）不收 .glb：打包時轉成內嵌的 `.gltf.json`，並設 `window.MOYU_ASSET_EXT = '.gltf.json'`。
 - 若在雲端（手機）對話中工作，且使用者沒有指定，先推到分支並開 PR，讓使用者檢查後再合併到 `main`。
 
+## 人物建模踩過的坑（tools/blender/）
+- 不要用方塊、圓柱直接拼人：看起來像積木人。也不要追求寫實細節（立體虹膜、一片片的頭髮），做不到位反而更假。
+- 好做又好看的是「簡單曲線、黏土感」：每一區先用橢圓球、沿曲線長的管子 `sweep()`、疊截面 `loft_z()` 堆出輪廓，再 `clay()`（體素重建＋磨圓）熔成一整塊。頭髮用很多瓣熔成一團，就不會像貼上去的。
+- 臉的重點是比例：大眼睛（直立橢圓＋亮點）偏下、間距寬；嘴巴、腮紅、鼻子可以不要。眉毛小小的。
+- 帽子這種要分色的東西不要體素重建（分色會變鋸齒），用 UV 球依經度分材質，縫線才會直。
+- 要動的部位（袖子、褲管）要跟身體分開做，才能各自掛在手腳的骨頭上。
+- 每個動作都要把所有骨頭打上關鍵格（沒用到的打原始姿勢），不然前一個動作的姿勢會殘留。
+- 匯出 glb 前要把顏色寫回 Principled 的 Base Color（`hero.Mh()` 記色碼），顏色接在節點上匯出器讀不到，遊戲裡會整個變白。
+- 減面 `DECIMATE` 要先選取物件再套用；ratio 算的是三角面，小零件要留底線（至少 500 面），帽子和眼睛不要減。主角最後約 2.8 萬三角面、670KB。
+- 審閱時先出正面／45 度／側面／背面＋臉部特寫給使用者看，確定了再綁骨架、進遊戲。
+
 ## 安全
 - 不要把任何金鑰、密碼、token 或憑證存進 repo。
 
@@ -59,7 +70,7 @@
 - 操作：觸控只有左下角是搖桿 `joy`（畫面左半、下方 `CFG.joyZoneH` 高度；底座 `#joyBase` 平常半透明停在左下，按在附近以底座為中心），其他地方都是轉頭 `look`（`yaw`／`pitch`）；電腦 WASD、方向鍵、滑鼠拖曳。拋竿方向就是視線方向。
 - 碰撞：`pushOut(x, z, r)` 把圓推出房子外（卡在牆裡也會推出來），`moveBody()` 先推離房子再照格子 `tileFree()` 檢查，走路、騎車都沿著牆滑，不會卡住。
 - 載入畫面 `#boot`＋`renderer.compile()` 熱身，蓋好才進場。
-- 店面是房子（不能走進去），撞到門 `shopTouch` 就打開商店。
+- 店面是房子（不能走進去）。真實地圖：店家老闆 `KEEPERS`（`buildKeepers(signs)`，站在招牌那面牆外 1.4 公尺）看到人走近會招手、轉頭，3.2 公尺內下竿鍵變成「交談」（`talkTo`／`talkable()`／`talkNow()`，騎車慢下來也行），按了才 `openShop()`；不再一碰到牆就開店（以前騎車撞進魚市場會一直跳視窗、人動不了）。舊地圖還是撞店門開店，但要先走離店門 `shopTouch` 才會重設。
 - 隱藏模式的報表 `drawSheet()`（`cellText()` 產生假資料）；右上角小地圖 `#miniBox`（卡通配色 `MAP_COL`），點擊 `openMap()` 放大。
 - 介面統一風格（跟釣具箱一樣）：外觀由樣式表最後的「漁港手帳風格」決定（釣具箱維持半透明深藍 `#dlg.clear`）；共用元件 `gridCell()`／`tbGrid()` 格子、`fishCard()` 魚的說明卡（出沒、愛吃、力量、小故事 `FISH_STORY`）、`fishSil()` 剪影。背包（漁獲／料理／圖鑑）、釣具行（分類 `shopItems()`）、魚市場、餐廳（委託卡片、料理預覽 `DISH_STORY`）、拉霸、地圖、提示都用這套。新畫面也要照這個風格做。
 - 圖的來源：魚是照片（`assets/fish/`），奇物、雜物、料理是 Blender 渲染圖；沒照片的魚、店員 `drawNpc()`、釣具 `gearImg()` 還是程式畫的卡通圖（之後要統一）。畫面按鈕的圖示（回城、背包、釣具箱、機車、浮標、鉛錘、路亞）是 Blender 渲染圖 `assets/icons/`（`tools/blender/icons.py`，載好前先畫 emoji）。
@@ -105,8 +116,8 @@
 - 機車 `ride`（🛵 `#rideBtn`，鍵盤 F）：
   - 操作：左下搖桿上推油門、下拉煞車，停下來再拉是倒車，左右轉彎；最快 `CFG.rideSp`（約 70 公里）。騎車時右下大按鈕是「甩尾」（按住＝手煞車 `ride.hb`），上下車用 🛵。
   - 物理：速度是向量 `ride.vx/vz`，車頭方向和前進方向分開；平常側向抓地力強，甩尾時抓地力小、車尾滑出去；甩尾 0.5 秒以上、角度夠，放開給加速 `ride.boostT`（`ride.drift` 記分，`S.driftBest`）。輪胎煙 `addSmoke()`、胎痕 `addSkid()`（`skidMesh` 700 條循環）、輪胎摩擦聲 `SND.tire`。
-  - 視角：`toggleCam()`（`#camBtn`，鍵盤 V）第一人稱／車後視角 `ride.cam3`（鏡頭用 `pushOut` 不穿牆），甩尾時鏡頭 `ride.camYaw` 慢一點跟上。
-  - 碰撞：車身半徑 0.5＋車頭；撞牆把往牆裡的速度拿掉、沿牆滑，正面撞太快彈回一點；不能下水；騎到店門口自動停車進店。
+  - 視角：`toggleCam()`（`#camBtn`，鍵盤 V，走路騎車共用 `S.cam3`，預設第三人稱）第一人稱／車後視角 `ride.cam3`（鏡頭用 `pushOut` 不穿牆），甩尾時鏡頭 `ride.camYaw` 慢一點跟上；第三人稱騎車時主角坐在後座（動畫 Sit）。
+  - 碰撞：車身半徑 0.5＋車頭；撞牆把往牆裡的速度拿掉、沿牆滑，正面撞太快彈回一點；不能下水；真實地圖騎到店家老闆前面慢下來按「交談」會自動下車開店（舊地圖騎到店門口自動停車進店）。
   - 繞港計時賽 `RACE`：`buildRace()` 從出生點附近最寬的路沿真實道路串約 700 公尺，每 55 公尺一個檢查點、到底折返；騎過起點拱門開始計時，`raceCheck()`／`updateRace()`、上方計時 `#raceHud`、箭頭 `#raceArrow`、小地圖紅點；完成給獎金，最佳紀錄 `S.raceBest`；比賽中放搏鬥鼓點音樂。
   - 模型：`tools/blender/scooter.py`（復古速克達，`PART=paint/rest` 分兩個 glb 匯出），載好後 `useScooterModel()` 換上薄荷綠的那台。
   - 畫面：`rideStep()` 移動，`updateScooter()` 畫龍頭、儀表、雙手、晚上的大燈光。下車後機車停在原地 `ride.park`，引擎聲在 `updateSound()`。
@@ -127,5 +138,10 @@
 - 背包 `bag`（`moyu.bag`）與金錢、裝備、圖鑑 `S`（`moyu.save`）存在 localStorage。
 - 雲端存檔：在 claude.ai 測試網頁（artifact）上玩時，`saveAll()` 也把進度寫到每個人私人的 `data/users/<id>/moyu`（`cloudSave()`，需要 artifact 的 `db`、`user` 能力）；開啟時比較 `S.at`，雲端比較新就讀回來。一般網址沒有 `window.claude`，只用 localStorage。
 - 新增存檔欄位時要給預設值（`S` 的初始值或讀檔後補上），舊存檔才不會壞掉。
+- 主角 `hero`（`assets/chars/hero.glb`，`tools/blender/hero.py` 建模＋`hero_rig.py` 骨架動畫）：
+  - 約 4 頭身黏土風格；零件整塊掛在 9 根骨頭上（root、hips、chest、head、arm_L/R、thigh_L/R），不用權重；動畫做在模型裡：Idle、Walk、Run、Cast、Hold、Reel、Cheer、Sit、Wave。
+  - 遊戲裡 `loadHeroModel()` 載入（顏色 `convertLinearToSRGB`、背後的釣竿藏起來）、`makeRig(g, recolor)` 複製一份＋`AnimationMixer`、`playAct()` 交叉淡入；`heroAnim()` 依狀態選動畫（蓄力時 Cast 停在舉竿那格），`updateHero()` 每幀擺位置和面向（走路看移動方向、釣魚騎車看視線）。
+  - 第三人稱走路：鏡頭在人後面 4.2 公尺偏右（`HERO.k3` 平滑切換，`land` 時回第一人稱），手上的釣竿 `rodRig` 搬到 `rodHold`（右手骨頭 `arm_R` 的手掌位置、朝身體前方），釣線照樣從竿尖出去。
+  - 店家老闆用同一個模型換顏色（`KEEP_LOOK`，依材質名字：hoodie、navy、hair…），頭上名牌 `nameTag()`。
 - `setBoss()`：隱藏功能（左上角 X 圖示），畫面變成普通報表並暫停。
 - 程式註解使用繁體中文。
