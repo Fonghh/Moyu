@@ -457,6 +457,8 @@
     background: var(--paper); color: var(--navy); border: 2px solid var(--navy); font: 700 12px/1 inherit; font-family: inherit; box-shadow: 0 3px 0 var(--navy); }
   body.riding #rigBtn { display: none !important; } body.boss #camBtn, body.dlgon #camBtn { display: none !important; }
   /* 計時賽 */
+  #pullHint { position: absolute; left: 50%; bottom: 34%; transform: translateX(-50%); display: none; pointer-events: none; font: 900 30px/1.1 inherit; font-family: inherit; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6); text-align: center; white-space: nowrap; background: rgba(16,26,52,.62); padding: 8px 18px; border-radius: 16px; }
+  #pullHint.on { display: block; } #pullHint small { display: block; font-size: 13px; font-weight: 700; } #pullHint.ok { color: #7ee081; } #pullHint.warn { color: #ffb340; } #pullHint.up { color: #8fd3ff; }
   #raceHud { position: absolute; left: 50%; top: max(58px, calc(env(safe-area-inset-top, 0px) + 48px)); transform: translateX(-50%); display: none; text-align: center; pointer-events: none;
     background: rgba(251,246,234,.92); color: var(--ink); border: 2px solid var(--navy); border-radius: 12px; padding: 4px 14px; font-variant-numeric: tabular-nums; }
   #raceHud.on { display: block; } #raceHud b { font-size: 22px; color: var(--navy); } #raceHud small { display: block; font-size: 11px; color: var(--ink2); }
@@ -483,7 +485,7 @@
   #miniBox .mt { color: var(--navy) !important; }
   /* 搏鬥、拉上岸時：右側按鈕和小地圖淡出（用不到，也不擋魚） */
   #rideBtn, #boxBtn, #homeBtn, #bagBtn, #rigBtn, #miniBox { transition: opacity .3s; }
-  body.focus #rideBtn, body.focus #boxBtn, body.focus #homeBtn, body.focus #bagBtn, body.focus #rigBtn, body.focus #miniBox { opacity: 0; pointer-events: none; }
+  body.focus #rideBtn, body.focus #boxBtn, body.focus #homeBtn, body.focus #bagBtn, body.focus #rigBtn, body.focus #miniBox, body.focus #camBtn { opacity: 0; pointer-events: none; }
   /* 載入畫面 */
   #boot { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #2a6f8c, #1f5a74 55%, #16485d); transition: opacity .5s; }
   #boot.out { opacity: 0; pointer-events: none; }
@@ -547,7 +549,7 @@
     <div class="durRow"><span id="fLineName"></span><div class="gauge thin"><i id="fDur"></i></div><span id="fDurN"></span></div>
     <div class="meta"><span id="fline"></span>・<span id="flv"></span></div>
   </div>
-  <div id="raceHud"></div><div id="raceArrow"></div>
+  <div id="raceHud"></div><div id="raceArrow"></div><div id="pullHint"></div>
   <div id="task"></div><div id="taskArrow"></div>
   <div id="danger"></div>
   <div id="bigcue"></div>
@@ -2252,7 +2254,7 @@ function endFight(ok, msg) {
   bag.push(item); addDex(item); logCatch(F.f); dailyCheck(F.f, F.size, spot.rig || 'float'); hzCatch(F.f, F.size); saveAll(); tutDone(2);
   // 先播拉竿、魚飛起來甩尾、落到手上的動畫，再跳出結果
   // 拉上來之後魚怎麼掙扎：在手上亂甩、摔在地上彈跳、差點從手上跳走（隨機）
-  const mode = flatItem(F.f) ? 'wobble' : F.lv >= 4 ? pick(['thrash', 'escape', 'flop']) : pick(['thrash', 'flop', 'escape']);
+  const mode = flatItem(F.f) || F.dead ? 'wobble' : F.lv >= 4 ? pick(['thrash', 'escape', 'flop']) : pick(['thrash', 'flop', 'escape']);
   const hold = { wobble: .5, thrash: 1.6, flop: 2.4, escape: 2.1 }[mode];
   L = { f: F.f, size: F.size, sz: F.sz, lv: F.lv, isNew, where: TILES[spot.t].name, item, t: 0, mode, dur: CFG.landFly + hold, hop: -1,
     f1: rand(.75, 1.35), f2: rand(.75, 1.35), sd: Math.random() < .5 ? -1 : 1 };   // 掙扎的快慢、方向每次隨機
@@ -2801,7 +2803,7 @@ function openBag(tab) {
     const sel = dishes.includes(bagPick) ? bagPick : dishes[0];
     for (const b of dishes) grid.appendChild(gridCell(dishCanvas(b, 2), { fish: true, name: dishName(b), price: '$' + fmtN(priceOf(b)), sel: b === sel, onclick: () => { bagPick = b; openBag(); } }));
     if (sel) {
-      const eat = el('button', 'tb-eq', '吃'); eat.onclick = () => { eatDish(sel); bagPick = null; openBag('dish'); };
+      const eat = el('button', 'tb-eq', '吃'); eat.onclick = () => { bagPick = null; closeDlg(); eatDish(sel); };   // 關掉背包才看得到吃完的效果
       card = el('div', 'tb-card');
       const h = el('div', 'tb-h'); h.appendChild(el('b', null, dishName(sel))); h.appendChild(eat); card.appendChild(h);
       for (const [k, v] of [['加成', METHOD_BY[sel.dish].buff], ['價值', `$${fmtN(priceOf(sel))}（餐廳收購）`]]) { const r = el('div', 'tb-fact'); r.appendChild(el('span', null, k)); r.appendChild(el('b', null, v)); card.appendChild(r); }
@@ -3415,10 +3417,11 @@ const FIGHT = {
 };
 function newFight(f, size, str, lv, sz, tensMul, d) {
   return { f, size, str, lv, sz, tensMul, d, th: 0, stam: 1, tens: .35, spike: 0, slack: 0, rod: 0, turn: 0,
-    act: 'run', dir: 0, actT: rand(1, 1.8), t: 0, vlat: 0, jump: 0, drag: false, jumper: JUMPERS.has(f.id) };
+    act: f.junk || f.special ? 'rest' : 'run', dir: 0, actT: rand(1, 1.8), t: 0, vlat: 0, jump: 0, drag: false, jumper: JUMPERS.has(f.id), dead: !!(f.junk || f.special), hookSet: 0, lift: 0, goodT: 0 };
 }
 // 換下一個動作：越有體力越愛衝，越累越常休息
 function nextAct(F) {
+  if (F.dead) { F.act = 'rest'; F.actT = 9; F.turn = 0; F.age = 0; return; }   // 雜物：不會掙扎
   const s = F.stam, w = {
     run: .25 + 1.6 * s, charge: .35 + .3 * s, shake: .25 + .4 * s,
     jump: F.jumper && s > .2 ? .6 + .6 * s : 0, rest: .25 + 1.4 * (1 - s),
@@ -3443,6 +3446,8 @@ function stepFight(F, inp, dt, env) {
   const power = F.str * (.35 + .65 * F.stam);
   let pull = .25 * power, dd = 0, dth = 0, side = 0;
   const reel = inp.reel ? 1 : 0;
+  F.lift += ((inp.lift > .35 ? inp.lift : 0) - F.lift) * Math.min(1, dt * 8);   // 拉竿（搖桿往上）
+  const lift = F.lift;
   // 橫向速度有慣性：魚慢慢加速、慢慢轉向，看得到線在水面上劃過去（vlat > 0 從玩家看是往右）
   const vTarget = F.act === 'run' && F.dir ? F.dir * (1.1 + 1.1 * power) : 0;
   F.vlat += (vTarget - F.vlat) * Math.min(1, dt * .9);
@@ -3454,8 +3459,8 @@ function stepFight(F, inp, dt, env) {
       dd += .4 * dt;
       // 側壓：竿子往魚跑的反方向壓，魚會被扭回來、體力掉得快；順著魚，張力小但魚一直跑
       const k = -F.rod * Math.sign(F.vlat) * Math.min(1, Math.abs(F.vlat) / 1.2);
-      if (k > .3) { side = k; F.turn += k * dt / (.6 + .4 * F.str); if (F.turn > 1) { F.act = 'rest'; F.actT = rand(.8, 1.4); F.turned = true; } }
-      else if (k < -.3) pull *= .55;
+      if (k > .3) { if (F.goodT === 0 && typeof haptic === 'function') haptic([12]); side = k; F.goodT += dt; F.turn += k * dt / (.45 + .3 * F.str); if (F.turn > 1) { F.act = 'rest'; F.actT = rand(.8, 1.4); F.turned = true; } }
+      else { F.goodT = 0; if (k < -.3) { pull *= .55; dd += .9 * dt; } }   // 順著魚壓：張力小，但線一直被拉出去
     }
   } else if (F.act === 'charge') { pull = .1 * power; dd -= (2.2 + 1.4 * power) * dt; }
   else if (F.act === 'shake') pull = power * (.6 + Math.abs(Math.sin(F.t * 22)) * .5);
@@ -3463,8 +3468,11 @@ function stepFight(F, inp, dt, env) {
   // 收線：魚在衝的時候收不太動
   const reelSp = FIGHT.reelSpeed * (1 + .15 * (env.rodLv - 1)) * (1 + .3 * env.reelBuff) * (env.reelSp || 1);
   dd -= reel * reelSp * ({ run: .18, charge: 1.2, rest: 1, shake: .4, jump: .3 })[F.act] * dt;
+  // 拉竿：把魚往人這邊拉一段，鉤子吃得更深（脫鉤要更久）
+  dd -= lift * reelSp * ({ run: .25, charge: .6, rest: .8, shake: .1, jump: .05 })[F.act] * dt;
+  if (lift > .3) F.hookSet = Math.min(1, F.hookSet + lift * dt * .5);
   // 張力：魚拉的力＋收線＋側壓
-  let target = pull * .55 + reel * ({ run: .45, charge: .2, rest: .15, shake: .5, jump: .55 })[F.act] + side * .18;
+  let target = pull * .55 + reel * ({ run: .45, charge: .2, rest: .15, shake: .5, jump: .55 })[F.act] + side * .18 + lift * .22;   // 拉竿會繃緊
   if (F.act === 'charge') target = reel ? .3 : .03;   // 魚游過來不收線就會鬆線
   target *= F.tensMul * (1 - .25 * env.soupBuff);
   F.tens += (target - F.tens) * Math.min(1, dt * 5);
@@ -3473,10 +3481,10 @@ function stepFight(F, inp, dt, env) {
   F.over = Math.max(0, F.tens - FIGHT.drag);
   if (F.drag) { dd += (F.tens - FIGHT.drag) * 18 * dt; F.tens = FIGHT.drag + (F.tens - FIGHT.drag) * .3; }
   // 甩頭、跳水時還在硬收：瞬間張力暴增
-  if ((F.act === 'shake' || F.act === 'jump') && reel && F.age > FIGHT.react && Math.random() < dt * 1.3 * F.tensMul) F.spike = Math.max(F.spike, .28 + Math.random() * .17);
+  if ((F.act === 'shake' || F.act === 'jump') && (reel || lift > .3) && F.age > FIGHT.react && Math.random() < dt * 1.3 * F.tensMul * (1 + lift)) F.spike = Math.max(F.spike, .28 + Math.random() * .17);   // 甩頭跳水時硬收、硬拉都會爆張力
   F.spike = Math.max(0, F.spike - dt * 1.2);
   // 體力：有張力才會累，側壓累得更快；越強的魚體力越多
-  F.stam = Math.max(0, F.stam - dt * FIGHT.stamRate * (.01 + F.tens * .085 + side * .05) / Math.pow(F.str, 1.6));
+  F.stam = Math.max(0, F.stam - dt * FIGHT.stamRate * (.01 + F.tens * .085 + side * .12) / Math.pow(F.str, 1.6));   // 壓對方向累得快很多
   // 位置（魚只能在水裡，撞到岸就掉頭）
   const nth = clamp(F.th + dth, -1.3, 1.3), nd = Math.max(.8, F.d + dd);
   if (env.inWater(nth, nd)) { F.th = nth; F.d = nd; }
@@ -3492,7 +3500,7 @@ function stepFight(F, inp, dt, env) {
   if (F.hp <= 0) { F.hp = 0; return { ok: false, msg: '啪！線斷了…甩頭、跳水的時候別硬收' }; }
   if (F.d > FIGHT.lineBase + 10 * (env.rodLv - 1)) return { ok: false, msg: '線被拉光了…魚往外衝時要側壓、別讓牠一直跑' };
   F.slack = F.tens < .08 ? F.slack + dt : Math.max(0, F.slack - dt * 2);
-  if (F.slack > FIGHT.slackLose) return { ok: false, msg: '線鬆掉了，魚脫鉤…魚游過來時要快收線' };
+  if (F.slack > FIGHT.slackLose * (1 + F.hookSet * 1.5)) return { ok: false, msg: '線鬆掉了，魚脫鉤…魚游過來時要快收線（搖桿往上拉竿，鉤子會吃得更深）' };
   if (F.d < FIGHT.landD) {
     if (F.stam < .35) return { ok: true };
     F.act = 'run'; F.dir = 0; F.actT = rand(1.2, 2); F.d = FIGHT.landD + .3;   // 還有力氣，最後再衝一次
@@ -3504,7 +3512,9 @@ function fightCue(F) {
   if (F.act === 'jump') return '跳出水面了！先別收線';
   if (F.act === 'shake') return '甩頭！放鬆一下';
   if (F.act === 'charge') return '朝你游過來了，快收線！';
+  if (F.dead) return '沉沉的…好像不是魚？慢慢收上來';
   if (F.act === 'rest') return F.turned ? '扭過來了！趁現在收線' : '魚累了，收線！';
+  if (F.goodT > .2) return '壓得好！魚被扭回來了';
   if (F.vlat < -.35) return '← 往左衝！竿子往右壓';
   if (F.vlat > .35) return '往右衝！→ 竿子往左壓';
   if (F.act === 'run' && F.dir) return '開始轉向了…看線往哪邊跑';
@@ -3703,7 +3713,7 @@ function free(x, y) {
 function fishWorld(Fi, th = Fi.th, d = Fi.d) { const a = Fi.a0 + th; return [Fi.px - Math.sin(a) * d, Fi.pz - Math.cos(a) * d]; }
 function updateFight(dt) {
   const v = moveInput();
-  const r = stepFight(F, { rod: clamp(v.s, -1, 1), reel: holding }, dt, {
+  const r = stepFight(F, { rod: clamp(v.s, -1, 1), reel: holding, lift: clamp(v.f, 0, 1) }, dt, {
     rodLv: S.rod, reelBuff: hasBuff('grill'), soupBuff: hasBuff('soup'),
     lineHp: LINES[S.line - 1].hp, reelSp: REELS[S.reel - 1].sp, wearMul: REELS[S.reel - 1].wear,
     inWater: (th, d) => {   // 魚有體積：身體四周都要在水裡（不會鑽到岸上、碼頭底下）
@@ -6953,7 +6963,7 @@ function render3D(dt) {
   else if (state === 'cast') tilt = castT < .15 ? -1.45 : -1.15;
   else if (state === 'wait') { tilt = spot && spot.rig === 'lure' ? -.9 + (holding ? Math.sin(gameT * 9) * .03 : 0) : -1.1; if (spot && spot.rig === 'bottom') bend = .03 + nibbleK * .2; }   // 沉底：竿尖被啄得一抖一抖
   else if (state === 'bite') { tilt = -1.1; bend = spot && spot.rig !== 'float' ? .3 + Math.abs(Math.sin(gameT * 11)) * .12 : .08 + Math.abs(Math.sin(gameT * 30)) * .05; }   // 沉底、路亞：竿子被拉彎
-  else if (state === 'fight') { tilt = -.6 - (F.act === 'jump' ? .25 : 0) - F.tens * .25; bend = .06 + F.tens * .55 + F.spike * .7 + Math.sin(gameT * 24) * .015 * (F.act === 'shake' ? 3 : 1); }
+  else if (state === 'fight') { tilt = -.6 - (F.act === 'jump' ? .25 : 0) - F.tens * .25 + (F.lift || 0) * .55; bend = .06 + F.tens * .55 + F.spike * .7 + Math.sin(gameT * 24) * .015 * (F.act === 'shake' ? 3 : 1); }   // 搖桿往上：竿子往上抬
   else if (state === 'land') tilt = -.25;
   rodRig.rotation.x += (tilt - rodRig.rotation.x) * Math.min(1, dt * 14);
   if (rodKick > 0) { rodRig.rotation.x += rodKick * .45 * Math.min(1, dt * 30); rodKick = Math.max(0, rodKick - dt * 5); }   // 挫竿：竿子猛地往上一挑
@@ -6967,12 +6977,12 @@ function render3D(dt) {
   } else rodLastAct = null;
   rodAim += (aim - rodAim) * Math.min(1, dt * 7); rodYank *= Math.exp(-dt * 3.5);
   rodRig.rotation.x -= rodYank * .5;
-  const lean = state === 'fight' && F ? -F.rod * .5 + bank : 0;
+  const lean = state === 'fight' && F ? -F.rod * 1.1 + bank : 0;   // 左右壓竿：動作大一點
   rodRig.rotation.z += (lean - rodRig.rotation.z) * Math.min(1, dt * 10);
   // 轉頭時竿子稍微慢半拍，有重量感
   let dy = yaw - lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); lastYaw = yaw;
   rodSway += (clamp(dy / Math.max(dt, .001) * .035, -.1, .1) - rodSway) * Math.min(1, dt * 8);
-  rodRig.position.x = .34 + rodSway; rodRig.rotation.y = rodSway * 1.5 + rodAim;
+  rodRig.position.x = .34 + rodSway + (state === 'fight' && F ? -F.rod * .12 : 0); rodRig.rotation.y = rodSway * 1.5 + rodAim + (state === 'fight' && F ? -F.rod * .35 : 0);
   if (hero.visible && !ride.on) {   // 第三人稱：釣竿拿在主角右手
     if (rodRig.parent !== rodHold) { rodHold.add(rodRig); rodRig.scale.setScalar(1.15 * HERO_S); hand.visible = false; }
     rodRig.position.set(0, 0, 0); rodRig.rotation.y = state === 'fight' ? 0 : rodAim;   // 搏鬥時身體已經轉向魚
@@ -7064,11 +7074,12 @@ function render3D(dt) {
     }
     if (!jumping) F.jStyle = null;
     if (flatItem(F.f)) {
+      fightShadow.visible = false;   // 雜物沒有魚影
       if (jumping || F.d < 6) {
         const k = jumping ? F.jump / 1.05 : 0, up = jumping ? Math.sin(k * Math.PI) * (2.2 + len * .9) : 0;
         const sl = Math.max(1, fishLen(F.f, F.size) * 1.3);   // emoji 圖的魚身只佔一半寬
         fishSprite.position.set(fx, WATER_Y + up + sl * .2, fz); fishSprite.scale.set(sl, sl / 2, 1);
-        fishSprite.material.map = fishTex(F.f.id); fishSprite.material.rotation = Math.sin(gameT * 12) * .4; fishSprite.visible = true;
+        fishSprite.material.map = fishTex(F.f.id); fishSprite.material.rotation = F.dead ? Math.sin(gameT * 1.5) * .12 : Math.sin(gameT * 12) * .4; fishSprite.visible = true;   // 雜物只是被拖著慢慢晃
         if (jumping) lineEnd = fishSprite.position;
       }
     } else {
@@ -7227,7 +7238,12 @@ function render3D(dt) {
   if (lineEnd) {
     // 鬆緊：等魚時鬆一點，搏鬥時看張力（越緊越直）
     const slack = state === 'fight' && F ? Math.max(0, .1 - F.tens) * .5 : sag * .07;   // 搏鬥：中魚時線一直是繃直的，只有魚游過來、張力幾乎沒了才鬆
-    ropeStep(tip, lineEnd, slack, dt); lastLineEnd.copy(lineEnd);
+    if (state === 'fight' && F) {   // 中魚：線是一直線（不用物理，不然重力會讓長線垂下來）
+      const Ln = tip.distanceTo(lineEnd), sagA = slack * Ln * .6;
+      for (let n = 0; n < ROPE_N; n++) { const t = n / (ROPE_N - 1); rope.p[n].lerpVectors(tip, lineEnd, t); rope.p[n].y -= sagA * 4 * t * (1 - t); rope.q[n].copy(rope.p[n]); }
+      rope.on = true;
+    } else ropeStep(tip, lineEnd, slack, dt);
+    lastLineEnd.copy(lineEnd);
     const a = fishLine.geometry.attributes.position;
     for (let n = 0; n < LINE_N; n++) a.setXYZ(n, rope.p[n].x, rope.p[n].y, rope.p[n].z);
     a.needsUpdate = true;
@@ -7316,7 +7332,16 @@ function updateHud() {
   if ($('buffs').innerHTML !== bh) $('buffs').innerHTML = bh;   // 加成徽章：哪種料理、還剩幾分鐘
   const hh = gameHour(), info = `${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.floor(hh % 1 * 6) * 10).padStart(2, '0')} ${TIDE_NAME[tide().k]}・$${fmtN(S.money)}・${weather.name}` + (nb ? `・加成 ${nb}` : '') + (onBoat() ? `・${BOATS[S.boat - 1].name}` : '');
   $('bang').classList.toggle('on', state === 'bite');
-  $('danger').style.opacity = state === 'fight' && F ? clamp((F.tens + F.spike - .62) / .3, 0, 1) : 0;   // 快斷線時畫面邊緣泛紅
+  $('danger').style.opacity = state === 'fight' && F ? clamp((F.tens + F.spike - .62) / .3, 0, 1) : 0;
+  // 搏鬥：畫面中間的大箭頭（魚太遠看不清水面時也知道要往哪壓）
+  { let ph = '', pc = '';
+    if (state === 'fight' && F && !F.dead) {
+      if (F.goodT > .2) { ph = (F.vlat < 0 ? '壓住 →' : '← 壓住') + '<small>壓得好！魚被扭回來了</small>'; pc = 'ok'; }
+      else if (F.vlat < -.35) { ph = '往右壓 ⟶<small>魚往左衝</small>'; pc = 'warn'; }
+      else if (F.vlat > .35) { ph = '⟵ 往左壓<small>魚往右衝</small>'; pc = 'warn'; }
+      else if (F.act === 'rest' && F.hookSet < .6 && F.t < 8) { ph = '⇡ 拉竿<small>搖桿往上，鉤子吃深一點</small>'; pc = 'up'; }
+    }
+    const pe = $('pullHint'); if (pe.dataset.k !== ph + pc) { pe.dataset.k = ph + pc; pe.innerHTML = ph; pe.className = ph ? 'on ' + pc : ''; } }   // 快斷線時畫面邊緣泛紅
   const rk = state === 'walk' || !spot ? rigOf() : spot.rig || 'float', rg = RIGS[rk], rigTxt = (ICON_IMG[rk] ? `<img class="ri" src="${ICON_IMG[rk]}">` : rg.icon) + ' ' + rg.name;
   const key = [btn, label, info, bag.length, rigTxt].join('|');
   if (key === lastHud) return;
