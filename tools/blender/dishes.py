@@ -61,7 +61,7 @@ torus(.555, .012, 0, 0, .13, rim)
 broth = mat('broth', '#e6cf98', .15)
 bpy.ops.mesh.primitive_circle_add(radius=.53, vertices=48, fill_type='NGON', location=(0, 0, .07)); o = bpy.context.object; o.data.materials.append(broth); PARTS.append(o)
 fishm = mat('fishm', '#efe4d2', .5); skin = mat('skin', '#5d6670', .3)
-for k in range(5):
+for k in range(5 if os.environ.get('PIECES') else 0):   # 魚塊：遊戲裡依每種魚畫上去（空碗才看得出不同的魚），PIECES=1 才放
     a = k * 1.25 + .3; x, y = math.cos(a) * .25, math.sin(a) * .22
     box(.17, .11, .06, x, y, .06, fishm, rz=a, bevel=.025); box(.17, .015, .062, x, y - .06, .062, skin, rz=a)
 ginger = mat('ginger', '#e9c977', .5); onion = mat('onion', '#5aa43a', .5)
@@ -80,7 +80,7 @@ for k in range(30): box(.25, .008, .008, random.uniform(-.75, -.35), random.unif
 shiso = mat('shiso', '#2f6f2a', .5)
 bpy.ops.mesh.primitive_circle_add(radius=.2, vertices=24, fill_type='NGON', location=(-.48, .05, .14)); o = bpy.context.object; o.scale = (1, .6, 1); o.rotation_euler = (.25, 0, .4); o.data.materials.append(shiso); PARTS.append(o)
 flesh = mat('flesh', '#ee7b4e', .25, kind='stripe', scale=14, color2='#f7c9a8'); flesh2 = mat('flesh2', '#b8222e', .25)
-for k in range(7):   # 一片片斜靠著排開
+for k in range(7 if os.environ.get('PIECES') else 0):   # 一片片斜靠著排開（遊戲裡依每種魚的肉色畫上去，PIECES=1 才放）
     x = -.15 + k * .16
     box(.14, .36, .035, x, 0, .14, flesh if k % 2 == 0 else flesh2, rz=.12)
     bpy.context.object.rotation_euler[1] = -.55; bpy.ops.object.transform_apply(rotation=True)

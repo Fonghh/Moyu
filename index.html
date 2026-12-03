@@ -1775,7 +1775,8 @@ function tankView(list) {
   const x = c.getContext('2d');
   const fish = list.map((b, i) => {
     const f = FISH_BY[b.id], img = fishCanvas(b.id, 2), w = clamp(60 + fishLen(f, b.size) * 60, 60, 220);
-    return { img, w, h: w / 2, x: rand(w, W - w), y: rand(60, H - 90), vx: (Math.random() < .5 ? -1 : 1) * rand(20, 45) * (w < 100 ? 1.3 : .8), ph: rand(0, 6), f };
+    const sp = rand(20, 45) * (w < 100 ? 1.3 : .8), dir = Math.random() < .5 ? -1 : 1;
+    return { img, w, h: w / 2, x: rand(w, W - w), y: rand(60, H - 90), dir, face: dir, sp, v: sp, ph: rand(0, 6), f, left: !!PHOTO[b.id], burst: 0 };   // 照片魚頭朝左、卡通魚頭朝右
   });
   const bub = Array.from({ length: 14 }, () => ({ x: rand(0, W), y: rand(0, H), r: rand(1.5, 4), v: rand(18, 40) }));
   const weeds = Array.from({ length: 9 }, (_, i) => ({ x: 20 + i * 70 + rand(-15, 15), h: rand(60, 140), c: pick(['#2f8f5a', '#3fa36a', '#5cb85c', '#2a7a4a']) }));
@@ -1797,13 +1798,25 @@ function tankView(list) {
       for (let k = 1; k <= 6; k++) x.lineTo(w.x + Math.sin(now * .0015 + k * .7 + w.x) * k * 3, H - 26 - w.h * k / 6);
       x.stroke();
     }
-    // 魚：左右游，到邊邊轉身，上下慢慢飄
+    // 魚：頭朝游的方向，身體從頭到尾一波波擺（越靠尾巴擺越大），偶爾衝一下；到邊邊轉身（身體先壓扁再翻過去）
     for (const o of fish) {
-      o.ph += dt; o.x += o.vx * dt; o.y += Math.sin(o.ph * .8) * 8 * dt;
-      if (o.x < o.w * .5 && o.vx < 0 || o.x > W - o.w * .5 && o.vx > 0 || Math.random() < dt * .08) o.vx = -o.vx;
+      if (Math.random() < dt * .15) o.burst = .8;
+      o.burst = Math.max(0, o.burst - dt); const want = o.sp * (1 + o.burst * 1.4);
+      o.v += (want - o.v) * Math.min(1, dt * 3);
+      if (o.x < o.w * .5 && o.dir < 0 || o.x > W - o.w * .5 && o.dir > 0 || Math.random() < dt * .06) o.dir = -o.dir;
+      o.face += (o.dir - o.face) * Math.min(1, dt * 4);   // -1～1：轉身時慢慢翻
+      const go = Math.max(0, o.face * o.dir);   // 轉身中游得慢
+      o.ph += dt * (2 + o.v / 12); o.x += o.dir * o.v * dt * (.3 + .7 * go); o.y += Math.sin(o.ph * .25) * 8 * dt;
       o.y = clamp(o.y, 30, H - 60 - o.h * .3);
-      x.save(); x.translate(o.x, o.y); if (o.vx < 0) x.scale(-1, 1);   // 魚圖預設頭朝右
-      x.rotate(Math.sin(o.ph * 5) * .04); x.drawImage(o.img, -o.w / 2, -o.h / 2, o.w, o.h); x.restore();
+      const iw = o.img.width, ih = o.img.height, N = 14, amp = o.h * (.05 + o.burst * .05);
+      x.save(); x.translate(o.x, o.y);
+      x.scale(o.face * (o.left ? -1 : 1), 1);   // 翻成頭朝游的方向
+      x.rotate(Math.sin(o.ph * .25) * .06);
+      for (let k = 0; k < N; k++) {   // 一條條切片，波往尾巴傳
+        const u = (k + .5) / N, fromHead = o.left ? u : 1 - u, off = Math.sin(o.ph * 2.2 - fromHead * 3.2) * amp * fromHead * fromHead;
+        x.drawImage(o.img, iw * k / N, 0, iw / N + 1, ih, -o.w / 2 + o.w * k / N, -o.h / 2 + off, o.w / N + .6, o.h);
+      }
+      x.restore();
     }
     for (const b of bub) {
       b.y -= b.v * dt; b.x += Math.sin(now * .003 + b.r) * .3; if (b.y < -5) { b.y = H + 5; b.x = rand(0, W); }
@@ -3050,33 +3063,133 @@ function loadDishPhotos() {
     img.src = 'assets/dishes/' + n + '.webp';
   }
 }
+// 料理依魚的特色變化：大小（小魚串烤／一盤、中魚整條、大魚切成魚排、魚塊、魚頭湯）、肉色（紅肉、橘肉、白肉）、魚皮顏色（從魚的照片取）
+const FLESH = { tuna: '#b52a3a', marlin: '#e8a29a', salmon: '#f0814f', mahi: '#f4ece2', scad: '#e6cdc4', ayu: '#f0e8de', koi: '#f2e3d8', goldkoi: '#f2e3d8', catfish: '#f3e9df', tilapia: '#f2e8de', crucian: '#efe3d8', porgy: '#f6eee8', grouper: '#f7f1ec', puffer: '#f8f6f2', sunfish: '#f7f4ef' };
+const DISH_FISH = {};
+function dishFish(fid) {   // 頭朝左的魚圖、魚皮平均色、大小（S／M／L）
+  if (DISH_FISH[fid]) return DISH_FISH[fid];
+  const src = FISH_IMG[fid], f = FISH_BY[fid], c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d');
+  if (!PHOTO[fid]) { x.translate(c.width, 0); x.scale(-1, 1); }   // 卡通魚頭朝右、照片頭朝左：統一成頭朝左
+  x.drawImage(src, 0, 0);
+  let skin = '#8a8f96';
+  try {
+    const d = c.getContext('2d').getImageData(0, Math.floor(c.height * .3), c.width, Math.max(1, Math.floor(c.height * .25))).data; let r = 0, g = 0, b = 0, n = 0;
+    for (let k = 0; k < d.length; k += 16) if (d[k + 3] > 200) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; }
+    if (n) skin = `rgb(${r / n | 0},${g / n | 0},${b / n | 0})`;
+  } catch (e) { }
+  const avg = f ? (f.size[0] + f.size[1]) / 2 : 30;
+  return (DISH_FISH[fid] = { img: c, skin, flesh: FLESH[fid] || '#f1e7dd', sz: avg < 22 ? 'S' : avg > 75 ? 'L' : 'M' });
+}
+// 魚圖的一段（u0～u1 是從頭到尾的比例）畫到 (x, y, w, h)
+function fishPart(x, F, u0, u1, dx, dy, dw, dh) { const W = F.img.width, H = F.img.height; x.drawImage(F.img, W * u0, 0, W * (u1 - u0), H, dx, dy, dw, dh); }
+// 染色：在暫存畫布畫好，再用 source-atop 疊顏色（只染魚身上）
+function tinted(DW, DH, draw, tint) {
+  const t = document.createElement('canvas'); t.width = DW * FK; t.height = DH * FK; const tx = t.getContext('2d'); tx.scale(FK, FK);
+  draw(tx); tx.setTransform(FK, 0, 0, FK, 0, 0); tx.globalCompositeOperation = 'source-atop'; tint(tx); return t;   // 染色前座標歸零（不然只染到一半）
+}
+function grillTint(tx, x0, y0, w, h) {
+  tx.fillStyle = 'rgba(150,80,20,.42)'; tx.fillRect(0, 0, 28, 14);
+  const g = tx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, 'rgba(40,18,5,.5)'); g.addColorStop(.45, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(40,18,5,.35)');
+  tx.fillStyle = g; tx.fillRect(0, 0, 28, 14);
+  tx.strokeStyle = 'rgba(35,15,4,.5)'; tx.lineWidth = .32;   // 斜斜的烤網痕（細一點）
+  for (let k = 1; k < Math.ceil(w / 2.8); k++) { tx.beginPath(); tx.moveTo(x0 + 1.6 + k * 2.8, y0 + h * .15); tx.lineTo(x0 + k * 2.8, y0 + h * .85); tx.stroke(); }
+}
+function fryTint(tx, n = 160) {
+  tx.fillStyle = 'rgba(225,150,35,.55)';   // 金黃麵衣（淡一點，看得出魚身的花紋） tx.fillRect(0, 0, 28, 14);
+  for (let k = 0; k < n; k++) { const h = hash(k, 3); tx.fillStyle = k % 3 ? 'rgba(255,225,150,.85)' : 'rgba(150,80,15,.6)'; tx.beginPath(); tx.arc((h % 280) / 10, ((h >> 8) % 140) / 10, .2 + (h >> 16) % 3 * .08, 0, 7); tx.fill(); }
+}
+function rrect(x, X, Y, w, h, r) { x.beginPath(); if (x.roundRect) x.roundRect(X, Y, w, h, r); else x.rect(X, Y, w, h); }
 function dishPhoto(fid, m) {
   const ph = DISH_PHOTO[m === 'soup' ? 'soup' : m === 'sashimi' ? 'sashimi' : 'plate'];
-  if (!ph) return null;
+  if (!ph || !FISH_IMG[fid]) return null;
   const DW = 28, DH = 14, c = document.createElement('canvas'); c.width = DW * FK; c.height = DH * FK;
-  const x = c.getContext('2d'); x.drawImage(ph, 0, 0, c.width, c.height); x.scale(FK, FK);
-  if (m === 'grill' || m === 'fry') {
-    const t = document.createElement('canvas'); t.width = DW * FK; t.height = DH * FK;
-    const tx = t.getContext('2d'); tx.scale(FK, FK);
-    tx.drawImage(FISH_IMG[fid], 4.5, .6, 19, 9.5);
-    tx.globalCompositeOperation = 'source-atop';
-    if (m === 'grill') {   // 烤：焦糖色、邊緣烤焦、斜斜的烤網痕
-      tx.fillStyle = 'rgba(150,80,20,.42)'; tx.fillRect(0, 0, DW, DH);
-      const g = tx.createLinearGradient(0, 1, 0, 10); g.addColorStop(0, 'rgba(40,18,5,.55)'); g.addColorStop(.4, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(40,18,5,.35)');
-      tx.fillStyle = g; tx.fillRect(0, 0, DW, DH);
-      tx.strokeStyle = 'rgba(35,15,4,.8)'; tx.lineWidth = .55;
-      for (let k = 0; k < 5; k++) { tx.beginPath(); tx.moveTo(9 + k * 2.6, 1); tx.lineTo(7 + k * 2.6, 10); tx.stroke(); }
-      tx.fillStyle = 'rgba(255,255,255,.75)';   // 撒鹽
-      for (let k = 0; k < 40; k++) { const h = hash(k, 7); tx.fillRect(6 + (h % 160) / 10, 2 + ((h >> 8) % 60) / 10, .18, .18); }
-    } else {   // 炸：金黃麵衣、顆粒
-      tx.fillStyle = 'rgba(225,150,35,.68)'; tx.fillRect(0, 0, DW, DH);
-      for (let k = 0; k < 140; k++) {
-        const h = hash(k, 3); tx.fillStyle = k % 3 ? 'rgba(255,225,150,.85)' : 'rgba(150,80,15,.6)';
-        tx.beginPath(); tx.arc(4.5 + (h % 190) / 10, 1 + ((h >> 8) % 90) / 10, .22 + (h >> 16) % 3 * .08, 0, Math.PI * 2); tx.fill();
+  const x = c.getContext('2d'); x.drawImage(ph, 0, 0, c.width, c.height); x.scale(FK, FK); x.lineJoin = x.lineCap = 'round';
+  const F = dishFish(fid), shadow = () => { x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 5; x.shadowOffsetY = 1.5; }, noShadow = () => { x.shadowColor = 'transparent'; };
+  if (m === 'grill') {
+    if (F.sz === 'S') {   // 小魚：三尾串烤
+      for (let k = 0; k < 3; k++) {
+        const cx = 9 + k * 4.6, cy = 5.2 + (k % 2) * .6;
+        x.strokeStyle = '#d8b57a'; x.lineWidth = .35; x.beginPath(); x.moveTo(cx - 5.2, cy + .6); x.lineTo(cx + 5.8, cy - .5); x.stroke();   // 竹籤
+        const t = tinted(DW, DH, tx => { tx.translate(cx, cy); tx.rotate(-.1); tx.drawImage(F.img, -4.6, -2.2, 9.2, 4.6); }, tx => grillTint(tx, cx - 4.6, cy - 2.2, 9.2, 4.4));
+        shadow(); x.drawImage(t, 0, 0, DW, DH); noShadow();
+      }
+    } else if (F.sz === 'L') {   // 大魚：兩塊厚魚排（魚皮一圈、肉的紋路、烤網痕）
+      for (const [cx, cy, r] of [[10.5, 6.2, -.15], [17.5, 6.8, .2]]) {
+        x.save(); x.translate(cx, cy); x.rotate(r); shadow();
+        x.beginPath(); x.ellipse(0, 0, 3.6, 2.4, 0, 0, 7); x.fillStyle = F.skin; x.fill(); noShadow();
+        x.beginPath(); x.ellipse(0, 0, 3.25, 2.1, 0, 0, 7); x.fillStyle = '#8a4a22'; x.fill();   // 外圈煎上色、裡面保留魚肉的顏色
+        x.beginPath(); x.ellipse(0, 0, 2.75, 1.7, 0, 0, 7); x.fillStyle = F.flesh; x.fill(); x.fillStyle = 'rgba(200,120,60,.22)'; x.fill();
+        x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = .18;   // 肉的 W 形紋路
+        for (const k of [-1.2, 0, 1.2]) { x.beginPath(); x.moveTo(-2.4, k); x.quadraticCurveTo(-1, k + .6, 0, k); x.quadraticCurveTo(1, k - .6, 2.4, k); x.stroke(); }
+        x.strokeStyle = 'rgba(40,18,5,.55)'; x.lineWidth = .3;
+        for (let k = -2; k <= 2; k++) { x.beginPath(); x.moveTo(k * 1.2 - .8, -1.8); x.lineTo(k * 1.2 + .8, 1.8); x.stroke(); }
+        x.restore();
+      }
+    } else {   // 中魚：整條鹽烤
+      const t = tinted(DW, DH, tx => tx.drawImage(F.img, 4.5, .6, 19, 9.5), tx => { grillTint(tx, 4.5, 1, 19, 9); tx.fillStyle = 'rgba(255,255,255,.75)'; for (let k = 0; k < 40; k++) { const h = hash(k, 7); tx.fillRect(6 + (h % 160) / 10, 2 + ((h >> 8) % 60) / 10, .18, .18); } });
+      shadow(); x.drawImage(t, 0, 0, DW, DH); noShadow();
+      x.fillStyle = '#f7f5ee'; x.beginPath(); x.ellipse(20.6, 8.3, 1.2, .6, 0, 0, 7); x.fill();   // 蘿蔔泥
+    }
+  } else if (m === 'fry') {
+    if (F.sz === 'S') {   // 小魚：一盤酥炸小魚
+      const t = tinted(DW, DH, tx => { for (let k = 0; k < 6; k++) { const h = hash(k, 11); tx.save(); tx.translate(8 + (k % 3) * 4.5 + (h % 10) / 10, 4.5 + Math.floor(k / 3) * 2.6); tx.rotate(((h >> 4) % 60 - 30) / 100); tx.drawImage(F.img, -3.4, -1.7, 6.8, 3.4); tx.restore(); } }, tx => fryTint(tx, 200));
+      shadow(); x.drawImage(t, 0, 0, DW, DH); noShadow();
+    } else if (F.sz === 'L') {   // 大魚：炸魚塊＋沾醬
+      for (let k = 0; k < 6; k++) {
+        const bx = 7 + (k % 3) * 3.8, by = 3.6 + Math.floor(k / 3) * 3, h = hash(k, 5);
+        x.save(); x.translate(bx + 1.6, by + 1.2); x.rotate(((h % 40) - 20) / 100); shadow();
+        rrect(x, -1.6, -1.2, 3.2, 2.4, .9); x.fillStyle = '#e0a03a'; x.fill(); noShadow();
+        for (let q = 0; q < 14; q++) { const g = hash(k * 31 + q, 9); x.fillStyle = q % 3 ? 'rgba(255,228,160,.9)' : 'rgba(150,80,15,.6)'; x.beginPath(); x.arc(-1.3 + (g % 26) / 10, -.9 + ((g >> 6) % 18) / 10, .18, 0, 7); x.fill(); }
+        x.restore();
+      }
+      x.beginPath(); x.ellipse(20.5, 7.2, 1.8, 1, 0, 0, 7); x.fillStyle = '#f4f2ec'; x.fill(); x.beginPath(); x.ellipse(20.5, 7, 1.3, .65, 0, 0, 7); x.fillStyle = '#7a3a1c'; x.fill();   // 沾醬
+    } else {   // 中魚：整條酥炸
+      const t = tinted(DW, DH, tx => { tx.translate(14, 5.6); tx.rotate(-.06); tx.drawImage(F.img, -9.5, -4.7, 19, 9.4); }, tx => fryTint(tx));
+      shadow(); x.drawImage(t, 0, 0, DW, DH); noShadow();
+    }
+  } else if (m === 'soup') {
+    // 湯色：白肉魚熬成奶白、紅肉魚清湯、鮭魚味噌
+    x.beginPath(); x.ellipse(14, 5.5, 6.9, 3.6, 0, 0, 7);
+    x.fillStyle = fid === 'salmon' ? 'rgba(214,140,70,.35)' : F.flesh === '#b52a3a' || fid === 'marlin' ? 'rgba(200,150,70,.22)' : 'rgba(252,248,238,.4)'; x.fill();
+    const chunk = (cx, cy, w, r) => {   // 魚塊：上面一條魚皮（照片），下面白白的熟魚肉
+      x.save(); x.translate(cx, cy); x.rotate(r); shadow();
+      rrect(x, -w / 2, -.55, w, 1.3, .35); x.fillStyle = '#f7f1e6'; x.fill(); noShadow();
+      x.save(); rrect(x, -w / 2, -.75, w, .55, .25); x.clip(); fishPart(x, F, .38, .62, -w / 2, -1.3, w, 2.4); x.restore();
+      x.restore();
+    };
+    if (F.sz === 'S') {   // 小魚：整尾燉
+      for (let k = 0; k < 3; k++) { const t = tinted(DW, DH, tx => { tx.translate(10 + k * 4, 4.8 + (k % 2) * 1.4); tx.rotate((k - 1) * .3); tx.drawImage(F.img, -3, -1.5, 6, 3); }, tx => { tx.fillStyle = 'rgba(255,245,225,.35)'; tx.fillRect(0, 0, 28, 14); }); x.drawImage(t, 0, 0, DW, DH); }
+    } else {
+      if (F.sz === 'L') {   // 大魚：魚頭湯
+        const t = tinted(DW, DH, tx => fishPart(tx, F, 0, .3, 8.5, 2.2, 5.8, 5.4), tx => { tx.fillStyle = 'rgba(255,240,220,.25)'; tx.fillRect(0, 0, 28, 14); });
+        shadow(); x.drawImage(t, 0, 0, DW, DH); noShadow();
+        chunk(16.5, 4.6, 2.6, .3); chunk(17.5, 7, 2.4, -.2); chunk(13.6, 7.6, 2.2, .15);
+      } else { chunk(10.5, 4.6, 2.4, .4); chunk(15, 3.9, 2.4, -.2); chunk(18, 6.3, 2.4, .5); chunk(12.6, 7.2, 2.4, -.35); chunk(16, 7.8, 2.2, .1); }
+    }
+    x.fillStyle = '#5aa43a'; for (let k = 0; k < 12; k++) { const h = hash(k, 21); x.beginPath(); x.arc(9 + (h % 100) / 10, 3 + ((h >> 7) % 50) / 10, .28, 0, 7); x.fill(); }   // 蔥花
+  } else if (m === 'sashimi') {
+    if (fid === 'puffer') {   // 河豚：薄到透光的花瓣排成一圈
+      for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; x.save(); x.translate(20 + Math.cos(a) * 2.2, 5.6 + Math.sin(a) * 1.3); x.rotate(a); x.beginPath(); x.ellipse(0, 0, 1.5, .6, 0, 0, 7); x.fillStyle = 'rgba(250,250,248,.62)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = .08; x.stroke(); x.restore(); }
+      x.fillStyle = '#ef8a6a'; x.beginPath(); x.arc(20, 5.6, .7, 0, 7); x.fill();
+    } else {
+      const n = F.sz === 'S' ? 4 : F.sz === 'L' ? 6 : 5, sw = F.sz === 'S' ? 1.2 : F.sz === 'L' ? 1.7 : 1.45, x0 = F.sz === 'M' ? 15.8 : 14.5;
+      if (F.sz === 'M') {   // 中魚：舟盛，魚頭、魚尾擺在兩邊
+        x.save(); x.translate(14.4, 5.6); x.rotate(-.3); fishPart(x, F, 0, .3, -2.4, -2.8, 4.2, 5.4); x.restore();
+        x.save(); x.translate(25.4, 4.9); x.rotate(.35); fishPart(x, F, .78, 1, -1.2, -2, 2.6, 3.8); x.restore();
+      }
+      for (let k = 0; k < n; k++) {
+        const sx = x0 + k * sw * 1.12, sy = 3.3 + (k % 2) * .25;
+        x.save(); x.translate(sx, sy); x.transform(1, 0, -.18, 1, 0, 0); shadow();
+        rrect(x, 0, 0, sw, 4.6, .35);
+        const g = x.createLinearGradient(0, 0, sw, 0); g.addColorStop(0, shade(F.flesh, -.08)); g.addColorStop(.5, F.flesh); g.addColorStop(1, shade(F.flesh, .06));
+        x.fillStyle = g; x.fill(); noShadow();
+        if (fid === 'salmon') { x.strokeStyle = 'rgba(255,240,228,.85)'; x.lineWidth = .13; for (let q = 0; q < 5; q++) { x.beginPath(); x.moveTo(0, .5 + q * .9); x.lineTo(sw, .9 + q * .9); x.stroke(); } }   // 油花
+        else if (F.flesh !== '#b52a3a') { x.fillStyle = F.skin; rrect(x, 0, 0, .3, 4.6, .15); x.fill(); x.fillStyle = 'rgba(255,255,255,.25)'; rrect(x, sw * .45, .3, sw * .25, 4, .1); x.fill(); }   // 白肉：一條魚皮＋透光
+        else { x.fillStyle = 'rgba(255,255,255,.18)'; rrect(x, sw * .5, .3, sw * .2, 4, .1); x.fill(); }
+        x.restore();
       }
     }
-    x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 6; x.shadowOffsetY = 2;
-    x.drawImage(t, 0, 0, DW, DH);
   }
   return c;
 }
@@ -6420,6 +6533,7 @@ function loadPhotoFish() {
         const sc = Math.min(c.width * .96 / img.width, c.height * .92 / img.height), w = img.width * sc, h = img.height * sc;
         x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
         if (FISH_TEX[id]) FISH_TEX[id].needsUpdate = true;
+        delete DISH_FISH[id]; for (const k in DISH_CACHE) if (k.startsWith(id)) delete DISH_CACHE[k];
         // 已經做好的立體魚、水裡在游的魚都換掉
         delete FISH3D[id]; delete SWIM[id]; if (fish3dId === id) fish3dId = null;
         (swimFree[id] || []).forEach(o => scene.remove(o.g)); swimFree[id] = [];

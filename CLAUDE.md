@@ -93,7 +93,7 @@
 - 釣魚筆記 `S.log`（`logCatch()` 記時段、季節、潮汐、天氣），圖鑑卡片 `noteFacts()`；同一種魚釣到 `HABIT_N` 次就揭曉習性 `habitText()`。
 - 天氣 `WEATHERS`／`weatherAt()`，每 3 分鐘依時間換；暴風雨（`severe`）出現變種怪影（魚影 sz 3），釣到 `MUTANTS` 變種怪魚。
 - 搏鬥（擬真手感）：`FIGHT` 參數、`newFight()`、`nextAct()`（魚的動作：run 左右/外衝、charge 游過來、shake 甩頭、jump 跳水、rest 休息）、`stepFight()`（側壓、收線、洩線 drag、鬆線脫鉤、線被拉光；甩頭跳水硬收的瞬間張力 `F.spike` 和超出洩線的張力 `F.over` 會磨損釣線耐久 `F.hp`，歸零才斷，速度 `FIGHT.wearRate`）。魚的位置用玩家為中心的角度 `th`＋距離 `d`（`fishWorld()`）；左右游有慣性 `F.vlat`（慢慢加速、轉向，看線在水面劃過去就知道往哪跑）。甩頭、跳水剛開始 `FIGHT.react` 秒內收線不會有瞬間張力（給反應時間）。數值改動前先用模擬確認（一般玩家：反應慢、常忘了側壓，也要能拉上適合釣竿的魚；一直硬收的偶爾斷線）。
-- 料理照片 `assets/dishes/`（`tools/blender/dishes.py` 渲染：魚盤、魚湯、生魚片）：`dishPhoto()` 把魚的照片烤上色疊在魚盤上，載好前用卡通圖 `dishImg()`。
+- 料理照片 `assets/dishes/`（`tools/blender/dishes.py` 渲染：魚盤、空的魚湯碗、空的生魚片木盤，魚塊不畫進去；`PIECES=1` 才放）：`dishPhoto()` 依每種魚的特色在遊戲裡畫上去（`dishFish()`：頭朝左的魚圖、魚皮平均色、大小 S／M／L；肉色 `FLESH`）。烤：小魚三尾串烤、中魚整條鹽烤、大魚煎魚排；炸：小魚一盤、中魚整條、大魚炸魚塊＋沾醬；湯：白肉奶白／紅肉清湯／鮭魚味噌，小魚整尾、中魚魚塊（帶照片魚皮）、大魚魚頭湯；生魚片：紅肉、鮭魚油花、白肉帶魚皮，中魚舟盛（魚頭魚尾），河豚薄如花瓣排一圈。載好前用卡通圖 `dishImg()`。
 - 料理 `METHODS`（烤、炸、煮湯、生魚片）：餐廳 `restBody()` 代客料理，背包的 `b.dish` 是料理；吃 `eatDish()` 得到加成 `S.buffs`（`hasBuff()`）；料理只能賣給餐廳。
 - 客人委託 `S.quests`：`questFishList()` 只挑目前釣竿、船釣得到的魚（不含變種、奇物）。
 - 拉霸 `slotBody()`／`spinSlot()`／`slotPrize()`，大獎金條（`gold`，`noDex` 不進圖鑑、不會釣到）。
@@ -135,7 +135,7 @@
 - 水面倒影：`waterMat` 用反射方向算天空漸層和雲（不是真的鏡面反射，手機跑得動）；外海零星白浪。
 - 視角：眼睛高度 `CFG.eye`（3m），搏鬥時鏡頭自動往下看向魚。
 - 狀態 `state`：walk → charge → cast → wait → bite → fight → land（引拔：魚頭朝上掛在線上被吊到面前 `CFG.landFly`，再演掙扎 `L.mode`）→ caught；搏鬥資料在 `F`、動畫資料在 `L`。
-- 水族箱 `S.tank`（背包「水族箱」分頁，最多 `TANK_N` 條）：`toTank()` 從漁獲放進去（最大那條）、`tankView()` 畫面上的魚在缸裡游（canvas 動畫，顏色跟著時間）、`tankIncome()` 觀賞門票（依魚的價值，`S.tankAt` 記上次結算）。
+- 水族箱 `S.tank`（背包「水族箱」分頁，最多 `TANK_N` 條）：`toTank()` 從漁獲放進去（最大那條）、`tankView()` 畫面上的魚在缸裡游（canvas 動畫，顏色跟著時間；照片魚頭朝左、卡通魚頭朝右要分開翻，身體切成 14 條從頭到尾波浪擺動，偶爾衝刺，轉身時先壓扁再翻）、`tankIncome()` 觀賞門票（依魚的價值，`S.tankAt` 記上次結算）。
 - 今日挑戰 `S.daily`（`daily()` 依日期 `today()` 產生三個 `newDaily()`：指定魚或尺寸、釣法或時段、幾種不同的魚），`dailyCheck()` 釣到時檢查，完成直接給獎金；顯示在釣況視窗 `dailyBox()`。
 - 新手任務 `TUT`／`S.tut`（6 步：下竿 → 挫竿 → 拉上來 → 魚市場 → 釣具行 → 騎車去餐廳，`tutDone(k)` 在 `castNow`、`hookFx`、`endFight`、`openShop` 觸發；完成給 $500、`S.tut = 99`；舊存檔釣過魚的直接算完成）。左上任務卡 `#task`（`updateTask()`，教完後顯示今日挑戰，點一下看釣況），有目標的步驟畫面上方有指路箭頭 `#taskArrow`。
 - 路人和老釣客 `PEOPLE`（`buildPeople()`／`updatePeople()`）：模型是 `assets/chars/people_0～5.glb`（跟主角同風格的黏土人，`loadPeopleModels()`，70 公尺內才畫、播 Walk／SitFish 動畫，載好前用方塊人）；22 個路人沿出生點 260 公尺內的路走、到底折返；7 位戴斗笠的老釣客坐在小板凳上在港池邊釣魚，走近 3 公尺會說今天的釣況（活躍的魚、潮汐、計時賽、魚市場、魷魚船；每位 90 秒說一次）。人物是 `personParts()` 合成的簡單造型，衣服跟頭分兩個 InstancedMesh（材質也要分開，同一個材質有沒有每個人的顏色會出錯）。
