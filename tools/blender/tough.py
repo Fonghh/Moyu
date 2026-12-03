@@ -86,8 +86,10 @@ def cargo_shorts(m):
         fl = rbox(.034, .09, .025, s * .202, -.01, .535, m['shorts2'], r=.008)   # 口袋蓋
         hm = loop([V(s * .105, -.004, .365) + V(math.cos(q) * .098, math.sin(q) * .098, 0) for q in [k / 24 * math.tau for k in range(24)]], (.01, .008), m['shorts2'], name='hem')
         out.append(join([sl, pk, fl, hm], 'ShortLeg_' + ('L' if s > 0 else 'R')))
-        leg = sweep([V(s * .105, .0, .4), V(s * .104, .004, .28), V(s * .1, .0, .16)], [.06, .06, .05], m['skin'], R=16, name='leg')
+        leg = sweep([V(s * .105, .0, .4), V(s * .103, .003, .29)], [.06, .059], m['skin'], R=16, name='leg')   # 大腿／小腿分開（膝蓋會彎）
         out.append(clay([leg], 'Leg_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
+        shin = sweep([V(s * .102, .003, .3), V(s * .1, .0, .16)], [.059, .05], m['skin'], R=16, name='shin')
+        out.append(clay([shin, ell(.059, .059, .059, s * .102, .003, .29, m['skin'])], 'Shin_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
         out.append(clay([sweep([V(s * .1, 0, .17), V(s * .1, 0, .09)], [.058, .056], m['white'], R=16, name='sock')], 'Sock_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
     return out
 
@@ -98,8 +100,8 @@ def build():
     ar = arms(m)
     lower = cargo_shorts(m)
     shoes = [hero.shoe(s, m) for s in (-1, 1)]
-    groups = {'Hero_Body': [hd, fc, hr] + ar[1] + ar[-1] + [o for o in lower if o.name.startswith(('Leg', 'Sock'))],
-              'Hero_Clothes': [body, det] + [o for o in lower if not o.name.startswith(('Leg', 'Sock'))] + shoes}
+    groups = {'Hero_Body': [hd, fc, hr] + ar[1] + ar[-1] + [o for o in lower if o.name.startswith(('Leg', 'Shin', 'Sock'))],
+              'Hero_Clothes': [body, det] + [o for o in lower if not o.name.startswith(('Leg', 'Shin', 'Sock'))] + shoes}
     root = bpy.data.objects.new('Hero_Root', None); bpy.context.scene.collection.objects.link(root)
     for cn, objs in groups.items():
         col = bpy.data.collections.new(cn); bpy.context.scene.collection.children.link(col)
@@ -109,6 +111,28 @@ def build():
             col.objects.link(o); o.parent = root
     return root
 
+def export():
+    """綁骨架、做動畫（跟主角共用，多一個雙手抱胸的待機 Cross），匯出 assets/chars/haozi.glb"""
+    import hero_rig
+    build(); hero_rig.decimate(target=4500, floor=200)   # NPC 面數少一點（總預算 5MB）
+    arm = hero_rig.rig(); hero_rig.anims(arm)
+    fw, cyc, S = hero_rig.fw, hero_rig.cyc, math.sin
+    hero_rig.action(arm, 'Cross', 90, {   # 雙手抱胸、重心換腳、頭左右看
+        'arm_L': cyc(90, lambda t: ((fw(1.25), 0, -.75), None), 2), 'arm_R': cyc(90, lambda t: ((fw(1.15), 0, .8), None), 2),
+        'chest': cyc(90, lambda t: ((-.04, 0, .03 * S(t)), None)), 'hips': cyc(90, lambda t: ((0, 0, .04 * S(t)), None)),
+        'head': cyc(90, lambda t: ((-.05, .25 * S(t), 0), None))})
+    for mt in bpy.data.materials:
+        if 'hex' not in mt: continue
+        bs = mt.node_tree.nodes['Principled BSDF']; inp = bs.inputs['Base Color']
+        for lk in list(inp.links): mt.node_tree.links.remove(lk)
+        inp.default_value = (*blib.lin(mt['hex']), 1)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in bpy.data.objects:
+        if o.type in ('MESH', 'ARMATURE'): o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=OUT + 'haozi.glb', export_format='GLB', use_selection=True, export_texcoords=False, export_animations=True, export_animation_mode='ACTIONS')
+    print('exported haozi', os.path.getsize(OUT + 'haozi.glb'))
+
+if __name__ == '__main__' and 'export' in sys.argv: export(); sys.exit(0)
 if __name__ == '__main__':
     root = build()
     print('faces', sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'))

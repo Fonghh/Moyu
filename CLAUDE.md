@@ -131,7 +131,7 @@
 - 搏鬥：魚有體積（`inWater` 檢查身體四周），碰到岸邊、碼頭過不去，累了就直接在岸邊拉上來；被線拉著時頭朝人（`F.hd`）。
 - 大魚的誇張特效：`splash(x, y, n, pw)` 依魚的強度放大水花，稀有以上跳水 `slowMo()` 慢動作＋`fxFlash()` 白光，大魚甩頭、爆衝時 `bigCue()` 畫面中間跳出大字。
 - 拉上來的掙扎 `L.mode`：`thrash` 在手上亂甩、`flop` 摔在腳前地上彈跳翻面再撿起來、`escape` 差點從手上跳走；`L.dur` 決定多久後跳出結果。
-- 竿子彎曲：往釣線的方向彎（`lastLineEnd` 換到竿子座標，彎曲軸＝竿子軸×線的方向），竿尖分到最多（`ROD_W`），用彈簧跟著（`rodBendNow`／`rodBendV`，張力突然沒了會彈回來晃一下）。線的鬆緊看「看得到的張力」`vTen`（拉緊時每秒 14、放鬆時 3.5 的速度跟上，衝刺甩頭的瞬間張力也算），越緊越直。
+- 竿子彎曲：往釣線的方向彎（`lastLineEnd` 換到竿子座標，彎曲軸＝竿子軸×線的方向），搏鬥時彎的總角度＝竿子軸跟線的夾角×（0.35＋張力×0.75，最多 0.95），所以中魚時竿尖跟魚成一直線、線繃直（只有張力幾乎沒了才鬆），竿尖分到最多（`ROD_W`），用彈簧跟著（`rodBendNow`／`rodBendV`，張力突然沒了會彈回來晃一下）。線的鬆緊看「看得到的張力」`vTen`（拉緊時每秒 14、放鬆時 3.5 的速度跟上，衝刺甩頭的瞬間張力也算），越緊越直。
 - 搏鬥的竿子手感：鏡頭慢慢跟魚（魚橫衝時會偏離畫面中間），竿子指向魚 `rodAim`、被魚拉著往旁邊倒（`F.vlat`）、張力大時一直抖；魚發動衝、甩頭、跳時猛地一扯 `rodYank`＋震動＋鏡頭頓一下；第三人稱時身體轉向魚。
 - 搏鬥畫面：上方魚的體力條 `#fHp`（魚的剪影 `#fIcon`）、釣線耐久條 `#fDur`；水面上的方向指示 `guideRing`／`guideArrow`（綠＝收線、橘＝往箭頭方向壓竿、紅＝甩頭跳水別收）。
 - 水面倒影：`waterMat` 用反射方向算天空漸層和雲（不是真的鏡面反射，手機跑得動）；外海零星白浪。
@@ -145,10 +145,14 @@
 - 雲端存檔：在 claude.ai 測試網頁（artifact）上玩時，`saveAll()` 也把進度寫到每個人私人的 `data/users/<id>/moyu`（`cloudSave()`，需要 artifact 的 `db`、`user` 能力）；開啟時比較 `S.at`，雲端比較新就讀回來。一般網址沒有 `window.claude`，只用 localStorage。
 - 新增存檔欄位時要給預設值（`S` 的初始值或讀檔後補上），舊存檔才不會壞掉。
 - 主角 `hero`（`assets/chars/hero.glb`，`tools/blender/hero.py` 建模＋`hero_rig.py` 骨架動畫）：
-  - 約 4 頭身黏土風格；零件整塊掛在 11 根骨頭上（root、hips、chest、head、arm_L/R、thigh_L/R、shin_L/R），不用權重；動畫做在模型裡：Idle、Walk、Run、Cast、Hold、Reel、Cheer、Sit、SitFish、Wave。騎車時坐在坐墊前段（人在機車中心後面 0.13 公尺），雙手平伸握龍頭。
+  - 約 4 頭身黏土風格；零件整塊掛在 11 根骨頭上（root、hips、chest、head、arm_L/R、thigh_L/R、shin_L/R），不用權重；動畫做在模型裡：Idle、Walk、Run、Cast、Hold、Reel、Cheer、Sit、SitFish、Wave。騎車時坐在機車中心（`Sit` 手臂往外張 `SIT_RZ` 0.35，握在手把兩端）。
   - 移動預設是跑步動畫（重心上下彈、身體前傾），搖桿推一點點才是走。脖子熔在頭裡（不然頭和外套之間有縫）。
   - 遊戲裡 `loadHeroModel()` 載入（顏色 `convertLinearToSRGB`、背後的釣竿藏起來）、`makeRig(g, recolor)` 複製一份＋`AnimationMixer`、`playAct()` 交叉淡入；`heroAnim()` 依狀態選動畫（蓄力時 Cast 停在舉竿那格），`updateHero()` 每幀擺位置和面向（走路看移動方向、釣魚騎車看視線）。
   - 第三人稱走路：鏡頭在人後面 4.2 公尺偏右（`HERO.k3` 平滑切換，`land` 時回第一人稱），手上的釣竿 `rodRig` 搬到 `rodHold`（右手骨頭 `arm_R` 的手掌位置、朝身體前方），釣線照樣從竿尖出去。
   - 店家老闆用同一個模型換顏色（`KEEP_LOOK`，依材質名字：hoodie、navy、hair…），頭上名牌 `nameTag()`。
+- 浩子（`assets/chars/haozi.glb`，`tools/blender/tough.py`，`python3 tough.py export`）：黑背心、墨鏡、刺刺頭的港邊酷哥，站在出生點廣場旁（`buildKeepers()` 裡找能站的地方），平常雙手抱胸（動畫 `Cross`），頭上 🏆。工作是「釣魚擂台」`HZ`：`haoziBody()` 接受挑戰後 3 分鐘內釣到的魚長度加總超過他的成績 `hzTarget()`（45＋35×(關卡−1) cm）就贏，獎金 200＋150×關卡；`hzCatch()` 在 `endFight` 記長度，`updateHZ()` 用 `#raceHud` 顯示倒數；存檔 `S.hz`（`lv`、`wins`）。
+- 摔車 `CRASH`：騎車時正面撞到東西、撞進去的速度超過 9 公尺/秒（且超過車速一半）就 `crashNow()`：下車、機車倒地（`ride.park[3]`）、人往前飛出去拋物線落地趴著，2.3 秒後爬起來（`stepCrash()`，期間不能操作，強制第三人稱）。放開油門慢慢滑行減速（每秒 1＋車速×0.07）。
+- 換東西看得出來：`gearLook()` 依釣竿等級換竿身顏色粗細和握把（`ROD_STYLE`），捲線器、釣線顏色跟釣具箱圖示同色（`REEL_COL`、`LINE_COL`）；走路、蓄力時竿尖吊著目前的魚餌 `baitBall`（顏色 `BAIT_COL`，蚯蚓沙蠶長條、發光餌會亮）。吃料理：歡呼動作（`HERO.cheerT`）、大字、主角身邊一圈閃亮的光點 `aura`（顏色看料理 `METHOD_COL`），上方 `#buffs` 徽章顯示料理圖示＋剩幾分鐘。
+- 下竿前就看得到魚：真實地圖一半以上的魚生在玩家 45 公尺內；`fishSigns()` 讓 60 公尺內的魚在水面打出漣漪（魚群細碎、覓食的翻水、越大的魚漣漪越大），大魚偶爾跳出水面。
 - `setBoss()`：隱藏功能（左上角 X 圖示），畫面變成普通報表並暫停。
 - 程式註解使用繁體中文。

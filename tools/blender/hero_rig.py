@@ -6,6 +6,7 @@ from shape import *
 import hero
 
 FPS = 30
+SIT_RZ = float(os.environ.get('SIT_RZ', '.35'))   # 騎車時手臂往外張的角度（握在手把兩端）
 BONES = {   # 名字: (關節位置, 父骨頭)
     'root': ((0, 0, 0), None), 'hips': ((0, 0, .56), 'root'), 'chest': ((0, 0, .7), 'hips'), 'head': ((0, 0, 1.1), 'chest'),
     'arm_L': ((.19, 0, .99), 'chest'), 'arm_R': ((-.19, 0, .99), 'chest'), 'thigh_L': ((.1, 0, .56), 'hips'), 'thigh_R': ((-.1, 0, .56), 'hips'),
@@ -119,7 +120,7 @@ def anims(arm):
     action(arm, 'Sit', 30, {
         'thigh_L': cyc(30, lambda t: ((fw(1.4), 0, -.1), None), 2), 'thigh_R': cyc(30, lambda t: ((fw(1.4), 0, .1), None), 2),
         'shin_L': cyc(30, lambda t: ((fw(-1.3), 0, 0), None), 2), 'shin_R': cyc(30, lambda t: ((fw(-1.3), 0, 0), None), 2),   # 小腿垂下來踩在踏板上
-        'arm_L': cyc(30, lambda t: ((fw(1.45), 0, -.18), None), 2), 'arm_R': cyc(30, lambda t: ((fw(1.45), 0, .18), None), 2),   # 手往前平伸握龍頭
+        'arm_L': cyc(30, lambda t: ((fw(1.42), 0, SIT_RZ), None), 2), 'arm_R': cyc(30, lambda t: ((fw(1.42), 0, -SIT_RZ), None), 2),   # 手往前、往兩邊張開握手把
         'chest': cyc(30, lambda t: ((.22, 0, 0), None), 2), 'head': cyc(30, lambda t: ((-.12, 0, 0), None), 2)})
     # 坐著釣魚（老釣客）：坐姿＋雙手握竿
     action(arm, 'SitFish', 60, {
@@ -136,9 +137,10 @@ def preview(arm):
     sc = bpy.context.scene
     cam = hero.setup_render(560, 800)
     shots = [('Idle', 1), ('Walk', 7), ('Run', 5), ('Cast', 9), ('Cast', 18), ('Hold', 1), ('Reel', 4), ('Cheer', 8), ('Sit', 1), ('Wave', 8)]
+    if os.environ.get('SHOTS'): shots = [(x.split(':')[0], int(x.split(':')[1])) for x in os.environ['SHOTS'].split(',')]
     for k, (an, f) in enumerate(shots):
         arm.animation_data.action = bpy.data.actions[an]; sc.frame_set(f)
-        a = -.7; cam.data.lens = 85; cam.location = (math.sin(a) * -6.2 * -1, -math.cos(a) * 6.2, .88); cam.rotation_euler = (math.radians(89.5), 0, a)
+        a = float(os.environ.get('ANG', '-.7')); cam.data.lens = 85; cam.location = (math.sin(a) * -6.2 * -1, -math.cos(a) * 6.2, .88); cam.rotation_euler = (math.radians(89.5), 0, a)
         sc.render.filepath = OUT + f'pose_{k}_{an}.png'; bpy.ops.render.render(write_still=True)
 
 if __name__ == '__main__':
