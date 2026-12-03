@@ -9,11 +9,13 @@ FPS = 30
 BONES = {   # 名字: (關節位置, 父骨頭)
     'root': ((0, 0, 0), None), 'hips': ((0, 0, .56), 'root'), 'chest': ((0, 0, .7), 'hips'), 'head': ((0, 0, 1.1), 'chest'),
     'arm_L': ((.19, 0, .99), 'chest'), 'arm_R': ((-.19, 0, .99), 'chest'), 'thigh_L': ((.1, 0, .56), 'hips'), 'thigh_R': ((-.1, 0, .56), 'hips'),
+    'shin_L': ((.1, 0, .29), 'thigh_L'), 'shin_R': ((-.1, 0, .29), 'thigh_R'),   # 膝蓋
 }
 ATTACH = {   # 零件掛在哪根骨頭
     'head': ('Head', 'Face', 'Hair', 'Cap'), 'chest': ('Hoodie', 'HoodieDetail', 'Bag', 'FishingRod'),
     'arm_L': ('Sleeve_L', 'Hand_L', 'Watch'), 'arm_R': ('Sleeve_R', 'Hand_R'), 'hips': ('Shorts',),
-    'thigh_L': ('ShortLeg_L', 'Leg_L', 'Sock_L', 'Shoe_L'), 'thigh_R': ('ShortLeg_R', 'Leg_R', 'Sock_R', 'Shoe_R'),
+    'thigh_L': ('ShortLeg_L', 'Leg_L'), 'thigh_R': ('ShortLeg_R', 'Leg_R'),
+    'shin_L': ('Shin_L', 'Sock_L', 'Shoe_L'), 'shin_R': ('Shin_R', 'Sock_R', 'Shoe_R'),
 }
 
 def decimate(target=9000, floor=500, keep=('Cap', 'Face')):
@@ -81,15 +83,17 @@ def anims(arm):
         'head': cyc(60, lambda t: ((.02 * S(t), 0, .04 * S(t * .5 + 1)), None))})
     # 走路：大腿 ±0.5、手反向擺、身體上下彈、胸口微扭
     action(arm, 'Walk', 24, {
-        'thigh_L': cyc(24, lambda t: ((fw(.5 * S(t)), 0, 0), None)), 'thigh_R': cyc(24, lambda t: ((fw(-.5 * S(t)), 0, 0), None)),
+        'thigh_L': cyc(24, lambda t: ((fw(.5 * S(t)), 0, 0), None), 16), 'thigh_R': cyc(24, lambda t: ((fw(-.5 * S(t)), 0, 0), None), 16),
+        'shin_L': cyc(24, lambda t: ((fw(-(.08 + .6 * max(0, math.cos(t - .4)))), 0, 0), None), 16), 'shin_R': cyc(24, lambda t: ((fw(-(.08 + .6 * max(0, math.cos(t + math.pi - .4)))), 0, 0), None), 16),
         'arm_L': cyc(24, lambda t: ((fw(-.45 * S(t)), 0, -.08), None)), 'arm_R': cyc(24, lambda t: ((fw(.45 * S(t)), 0, .08), None)),
         'hips': cyc(24, lambda t: ((0, .06 * S(t), 0), .022 * abs(math.cos(t)))), 'chest': cyc(24, lambda t: ((.04, -.1 * S(t), 0), None)),
         'head': cyc(24, lambda t: ((0, .05 * S(t), 0), None))})
     # 跑步（照參考圖）：整個人往前傾、頭也往前，重心落在前腳；步伐大、手臂大幅前後擺；每步重心上下彈一次
     action(arm, 'Run', 16, {
-        'thigh_L': cyc(16, lambda t: ((fw(1.15 * S(t) + .28), 0, 0), None), 16), 'thigh_R': cyc(16, lambda t: ((fw(-1.15 * S(t) + .28), 0, 0), None), 16),
+        'thigh_L': cyc(16, lambda t: ((fw(1.1 * S(t) + .3), 0, 0), None), 16), 'thigh_R': cyc(16, lambda t: ((fw(-1.1 * S(t) + .3), 0, 0), None), 16),
+        'shin_L': cyc(16, lambda t: ((fw(-(.25 + 1.45 * max(0, math.cos(t - .5)) ** .8)), 0, 0), None), 16), 'shin_R': cyc(16, lambda t: ((fw(-(.25 + 1.45 * max(0, math.cos(t + math.pi - .5)) ** .8)), 0, 0), None), 16),
         'arm_L': cyc(16, lambda t: ((fw(-1.2 * S(t) + .15), 0, -.3), None), 16), 'arm_R': cyc(16, lambda t: ((fw(1.2 * S(t) + .15), 0, .3), None), 16),
-        'hips': cyc(16, lambda t: ((.16, .16 * S(t), 0), .09 * abs(math.cos(t)) - .03), 16),
+        'hips': cyc(16, lambda t: ((.16, .2 * S(t), .07 * math.cos(t)), .085 * abs(math.cos(t)) - .035), 16),   # 骨盆跟著腳左右轉、側傾
         'chest': cyc(16, lambda t: ((.3 + .06 * abs(math.cos(t)), -.22 * S(t), .04 * S(t)), None), 16),
         'head': cyc(16, lambda t: ((-.04 + .04 * abs(math.cos(t)), .1 * S(t), 0), None), 16)})
     # 拋竿：右手往後舉過頭 → 往前甩 → 停在前面（不循環）
@@ -113,12 +117,14 @@ def anims(arm):
         'hips': cyc(30, lambda t: (None, .03 * abs(S(t)))), 'head': cyc(30, lambda t: ((-.1, 0, .1 * S(t)), None)), 'chest': cyc(30, lambda t: ((-.05, 0, .05 * S(t)), None))})
     # 騎車：坐著、雙手往前握龍頭
     action(arm, 'Sit', 30, {
-        'thigh_L': cyc(30, lambda t: ((fw(1.45), 0, -.12), None), 2), 'thigh_R': cyc(30, lambda t: ((fw(1.45), 0, .12), None), 2),
-        'arm_L': cyc(30, lambda t: ((fw(1.15), 0, -.12), None), 2), 'arm_R': cyc(30, lambda t: ((fw(1.15), 0, .12), None), 2),
-        'chest': cyc(30, lambda t: ((.15, 0, 0), None), 2)})
+        'thigh_L': cyc(30, lambda t: ((fw(1.4), 0, -.1), None), 2), 'thigh_R': cyc(30, lambda t: ((fw(1.4), 0, .1), None), 2),
+        'shin_L': cyc(30, lambda t: ((fw(-1.3), 0, 0), None), 2), 'shin_R': cyc(30, lambda t: ((fw(-1.3), 0, 0), None), 2),   # 小腿垂下來踩在踏板上
+        'arm_L': cyc(30, lambda t: ((fw(1.45), 0, -.18), None), 2), 'arm_R': cyc(30, lambda t: ((fw(1.45), 0, .18), None), 2),   # 手往前平伸握龍頭
+        'chest': cyc(30, lambda t: ((.22, 0, 0), None), 2), 'head': cyc(30, lambda t: ((-.12, 0, 0), None), 2)})
     # 坐著釣魚（老釣客）：坐姿＋雙手握竿
     action(arm, 'SitFish', 60, {
         'thigh_L': cyc(60, lambda t: ((fw(1.45), 0, -.12), None), 2), 'thigh_R': cyc(60, lambda t: ((fw(1.45), 0, .12), None), 2),
+        'shin_L': cyc(60, lambda t: ((fw(-1.4), 0, 0), None), 2), 'shin_R': cyc(60, lambda t: ((fw(-1.4), 0, 0), None), 2),
         'arm_R': cyc(60, lambda t: ((fw(1.0 + .04 * S(t)), 0, .05), None)), 'arm_L': cyc(60, lambda t: ((fw(.85 + .04 * S(t)), 0, -.35), None)),
         'chest': cyc(60, lambda t: ((.12 + .02 * S(t), 0, 0), None)), 'head': cyc(60, lambda t: ((.1, .06 * S(t * .5), 0), None))})
     # 招手（店家打招呼）

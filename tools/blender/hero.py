@@ -121,8 +121,11 @@ def shorts_legs(m):
         sc = loop([V(s * .104, -.004, .405) + V(math.cos(q) * .1, math.sin(q) * .1, 0) for q in [k / 24 * math.tau for k in range(24)]], (.014, .011), m['navy2'], name='scuff')
         sm = sweep([V(s * .2, .0, .58), V(s * .203, -.002, .5), V(s * .2, -.004, .42)], [.004] * 3, m['navy2'], R=6, n=3, name='seam')
         out.append(join([sl, sc, sm], 'ShortLeg_' + ('L' if s > 0 else 'R')))
-        leg = sweep([V(s * .1, .0, .43), V(s * .1, .004, .3), V(s * .1, .0, .16)], [.058, .058, .05], m['skin'], R=16, name='leg')
+        # 腿分成大腿（到膝蓋）和小腿（膝蓋球熔在小腿上），膝蓋才彎得了
+        leg = sweep([V(s * .1, .0, .43), V(s * .1, .003, .29)], [.058, .057], m['skin'], R=16, name='leg')
         out.append(clay([leg], 'Leg_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
+        shin = sweep([V(s * .1, .003, .3), V(s * .1, .0, .16)], [.057, .05], m['skin'], R=16, name='shin')
+        out.append(clay([shin, ell(.057, .057, .057, s * .1, .003, .29, m['skin'])], 'Shin_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
         out.append(clay([sweep([V(s * .1, 0, .2), V(s * .1, 0, .09)], [.06, .058], m['white'], R=16, name='sock')], 'Sock_' + ('L' if s > 0 else 'R'), voxel=.005, smooth=4))
     return out
 
@@ -216,8 +219,8 @@ def build():
     cp = cap(hd, m) if ck == 'fish' else straw_hat(m) if ck == 'straw' else None
     bg = bag(hb, m) if VARIANT.get('_bag', True) else None
     rd = rod(m) if VARIANT.get('_rod', True) else None
-    groups = {'Hero_Body': [hd, fc, hr] + hands + [o for o in lower if o.name.startswith(('Leg', 'Sock'))],
-              'Hero_Clothes': [hb, hdet, sleeves[1], sleeves[-1]] + [o for o in lower if not o.name.startswith(('Leg', 'Sock'))] + shoes,
+    groups = {'Hero_Body': [hd, fc, hr] + hands + [o for o in lower if o.name.startswith(('Leg', 'Shin', 'Sock'))],
+              'Hero_Clothes': [hb, hdet, sleeves[1], sleeves[-1]] + [o for o in lower if not o.name.startswith(('Leg', 'Shin', 'Sock'))] + shoes,
               'Hero_Accessories': [cp, bg, rd]}
     root = bpy.data.objects.new('Hero_Root', None); bpy.context.scene.collection.objects.link(root)
     for cn, objs in groups.items():

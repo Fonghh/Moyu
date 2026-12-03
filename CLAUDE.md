@@ -30,6 +30,7 @@
 - 減面 `DECIMATE` 要先選取物件再套用；ratio 算的是三角面，小零件要留底線（至少 500 面），帽子和眼睛不要減。主角最後約 2.8 萬三角面、670KB。
 - 審閱時先出正面／45 度／側面／背面＋臉部特寫給使用者看，確定了再綁骨架、進遊戲。
 - 跑步要整個人往前傾（hips＋chest 約 0.45 弧度）、步伐大、手臂大擺、每步上下彈；只加大擺幅看起來還是像走路。
+- 沒有膝蓋的腿像兩根棍子：腿分成大腿 `Leg_*` 和小腿 `Shin_*`（膝蓋球熔在小腿上），骨頭 `shin_L/R`；跑步往前擺時膝蓋收起來、落地前伸直，骨盆跟著左右轉、側傾；坐著小腿垂下來。
 - 路人用同一套做法的低面數版（`people.py`：`hero.VARIANT` 換顏色／長髮／斗笠，材質色烤成頂點色、零件權重 1 綁骨頭、合成一個蒙皮網格，約 1.8k 面、100KB）；遊戲裡複製要重綁骨架（`cloneSkinned()`），頂點色要轉 sRGB。
 - iPhone Safari 的防追蹤會在 canvas 讀出來的像素加彩色雜訊：半透明的大貼圖（雲）不要用 canvas 畫，直接算成 `DataTexture`。
 
@@ -71,7 +72,7 @@
 - 順暢度：`QUALITY` 畫質等級，`watchFps()` 依實際幀率自動調整解析度、陰影、描邊。
 - 特效：`splashRing()` 水花波紋、`biteGlow` 上鉤閃光、`catchRays`／`stars` 釣到時的放射光和星星。
 - 操作：觸控只有左下角是搖桿 `joy`（畫面左半、下方 `CFG.joyZoneH` 高度；底座 `#joyBase` 平常半透明停在左下，按在附近以底座為中心），其他地方都是轉頭 `look`（`yaw`／`pitch`）；電腦 WASD、方向鍵、滑鼠拖曳。拋竿方向就是視線方向。
-- 碰撞：`pushOut(x, z, r)` 把圓推出房子外、也推出樹幹（`TREE_GRID`，半徑 0.28×樹的大小；樹林格本身可以走，地圖最外圈還是擋），`moveBody()` 先推離房子再照格子 `tileFree()` 檢查，走路、騎車都沿著牆滑，不會卡住。
+- 碰撞：`pushOut(x, z, r)` 把圓推出房子外、也推出圓形障礙物 `TREE_GRID`（`addObst(x, z, r)`：樹幹、停好的機車前後兩個圓、電線桿、圓桌、長椅、繫船柱、港裡的漁船、魚市場的柱子／後牆／攤位；樹林格本身可以走，地圖最外圈還是擋）；開放式建築 `b.open`（魚市場）不用外框擋人，墊高的地板 `FLOORS` 算進 `groundH()`，`moveBody()` 先推離房子再照格子 `tileFree()` 檢查，走路、騎車都沿著牆滑，不會卡住。
 - 載入畫面 `#boot`＋`renderer.compile()` 熱身，蓋好才進場。
 - 店面是房子（不能走進去）。真實地圖：有功能的店鐵捲門全拉開（`frontEdge()` 離馬路遠也算、開間 `INTS` 帶 `shop`），老闆站在店裡櫃台後面；開不出店面的建築（餐廳、魚市場）在招牌下貼一面亮燈的店面＋櫃台。門口有條紋雨遮、頭上飄著大圖示 `shopFront()`（`FRONT_LOOK`：🐟🍲🎣🎰，不吃霧）。店家老闆 `KEEPERS`（`buildKeepers(signs)`）看到人走近會招手、轉頭，3.2 公尺內下竿鍵變成「交談」（`talkTo`／`talkable()`／`talkNow()`，騎車慢下來也行），按了才 `openShop()`；不再一碰到牆就開店（以前騎車撞進魚市場會一直跳視窗、人動不了）。舊地圖還是撞店門開店，但要先走離店門 `shopTouch` 才會重設。
 - 隱藏模式的報表 `drawSheet()`（`cellText()` 產生假資料）；右上角小地圖 `#miniBox`（卡通配色 `MAP_COL`），點擊 `openMap()` 放大。
@@ -122,7 +123,7 @@
   - 視角：`toggleCam()`（`#camBtn`，鍵盤 V，走路騎車共用 `S.cam3`，預設第三人稱）第一人稱／車後視角 `ride.cam3`（鏡頭用 `pushOut` 不穿牆），甩尾時鏡頭 `ride.camYaw` 慢一點跟上；第三人稱騎車時主角坐在後座（動畫 Sit）。
   - 碰撞：車身半徑 0.5＋車頭；撞牆把往牆裡的速度拿掉、沿牆滑，正面撞太快彈回一點；不能下水；真實地圖騎到店家老闆前面慢下來按「交談」會自動下車開店（舊地圖騎到店門口自動停車進店）。
   - 繞港計時賽 `RACE`：`buildRace()` 從出生點附近最寬的路沿真實道路串約 700 公尺（起點離店家老闆 22 公尺以上，拱門不擋店門），每 55 公尺一個檢查點、到底折返；騎過起點拱門開始計時，`raceCheck()`／`updateRace()`、上方計時 `#raceHud`、箭頭 `#raceArrow`、小地圖紅點；完成給獎金，最佳紀錄 `S.raceBest`；比賽中放搏鬥鼓點音樂。
-  - 模型：`tools/blender/scooter.py`（復古速克達，`PART=paint/rest` 分兩個 glb 匯出；車頭朝 -Y，排氣管在 -X＝騎士右手邊），載好後 `useScooterModel()` 換上薄荷綠的那台。
+  - 模型：`tools/blender/scooter.py`（復古速克達，`PART=paint/rest` 分兩個 glb 匯出；車頭朝 -Y，排氣管拿掉了，跟遊戲裡的車身高度對不起來），載好後 `useScooterModel()` 換上薄荷綠的那台。
   - 畫面：`rideStep()` 移動，`updateScooter()` 畫龍頭、儀表、雙手、晚上的大燈光。下車後機車停在原地 `ride.park`，引擎聲在 `updateSound()`。
 - 立體魚 `make3DFish()`（`FISH_BODY` 對應魚圖身體範圍的球體＋尾鰭、背鰭、胸鰭）、`animFish(o, 相位, 幅度, 彎度)` 身體擺動甩尾＋整條彎成 C 字、`showFish3D()`／`fishLen()`；搏鬥整場都畫立體魚（14m 外才加影子），跳水有好幾種跳法 `F.jStyle`（arc 弧線、spin 翻滾、headshake 甩頭、tailwalk 尾巴走水、小魚 flop），累了側躺翻白肚；引拔掙扎的快慢方向 `L.f1`／`L.f2`／`L.sd` 每次隨機。
 - 釣具箱 `openBox()`（右邊 🧰 按鈕）：上面四格身上的裝備 `BOX_SLOTS`（釣竿、釣線、捲線器、餌），中間是持有的釣具格子（數量、新東西的藍色「!」記在 `S.seen`），下面說明卡（數值條 `gearStats()`、容易釣到的魚 `gearFish()`，沒釣過的只顯示剪影、小故事 `GEAR_STORY`）。點一下看說明、再點一下或按「換上」就裝上。持有的最高等級在 `S.own`，正在用的在 `S.rod`／`S.line`／`S.reel`。釣具的卡通圖 `gearImg()`（商店表格也用）。
@@ -130,6 +131,7 @@
 - 搏鬥：魚有體積（`inWater` 檢查身體四周），碰到岸邊、碼頭過不去，累了就直接在岸邊拉上來；被線拉著時頭朝人（`F.hd`）。
 - 大魚的誇張特效：`splash(x, y, n, pw)` 依魚的強度放大水花，稀有以上跳水 `slowMo()` 慢動作＋`fxFlash()` 白光，大魚甩頭、爆衝時 `bigCue()` 畫面中間跳出大字。
 - 拉上來的掙扎 `L.mode`：`thrash` 在手上亂甩、`flop` 摔在腳前地上彈跳翻面再撿起來、`escape` 差點從手上跳走；`L.dur` 決定多久後跳出結果。
+- 竿子彎曲：往釣線的方向彎（`lastLineEnd` 換到竿子座標，彎曲軸＝竿子軸×線的方向），竿尖分到最多（`ROD_W`），用彈簧跟著（`rodBendNow`／`rodBendV`，張力突然沒了會彈回來晃一下）。線的鬆緊看「看得到的張力」`vTen`（拉緊時每秒 14、放鬆時 3.5 的速度跟上，衝刺甩頭的瞬間張力也算），越緊越直。
 - 搏鬥的竿子手感：鏡頭慢慢跟魚（魚橫衝時會偏離畫面中間），竿子指向魚 `rodAim`、被魚拉著往旁邊倒（`F.vlat`）、張力大時一直抖；魚發動衝、甩頭、跳時猛地一扯 `rodYank`＋震動＋鏡頭頓一下；第三人稱時身體轉向魚。
 - 搏鬥畫面：上方魚的體力條 `#fHp`（魚的剪影 `#fIcon`）、釣線耐久條 `#fDur`；水面上的方向指示 `guideRing`／`guideArrow`（綠＝收線、橘＝往箭頭方向壓竿、紅＝甩頭跳水別收）。
 - 水面倒影：`waterMat` 用反射方向算天空漸層和雲（不是真的鏡面反射，手機跑得動）；外海零星白浪。
@@ -143,7 +145,7 @@
 - 雲端存檔：在 claude.ai 測試網頁（artifact）上玩時，`saveAll()` 也把進度寫到每個人私人的 `data/users/<id>/moyu`（`cloudSave()`，需要 artifact 的 `db`、`user` 能力）；開啟時比較 `S.at`，雲端比較新就讀回來。一般網址沒有 `window.claude`，只用 localStorage。
 - 新增存檔欄位時要給預設值（`S` 的初始值或讀檔後補上），舊存檔才不會壞掉。
 - 主角 `hero`（`assets/chars/hero.glb`，`tools/blender/hero.py` 建模＋`hero_rig.py` 骨架動畫）：
-  - 約 4 頭身黏土風格；零件整塊掛在 9 根骨頭上（root、hips、chest、head、arm_L/R、thigh_L/R），不用權重；動畫做在模型裡：Idle、Walk、Run、Cast、Hold、Reel、Cheer、Sit、Wave。
+  - 約 4 頭身黏土風格；零件整塊掛在 11 根骨頭上（root、hips、chest、head、arm_L/R、thigh_L/R、shin_L/R），不用權重；動畫做在模型裡：Idle、Walk、Run、Cast、Hold、Reel、Cheer、Sit、SitFish、Wave。騎車時坐在坐墊前段（人在機車中心後面 0.13 公尺），雙手平伸握龍頭。
   - 移動預設是跑步動畫（重心上下彈、身體前傾），搖桿推一點點才是走。脖子熔在頭裡（不然頭和外套之間有縫）。
   - 遊戲裡 `loadHeroModel()` 載入（顏色 `convertLinearToSRGB`、背後的釣竿藏起來）、`makeRig(g, recolor)` 複製一份＋`AnimationMixer`、`playAct()` 交叉淡入；`heroAnim()` 依狀態選動畫（蓄力時 Cast 停在舉竿那格），`updateHero()` 每幀擺位置和面向（走路看移動方向、釣魚騎車看視線）。
   - 第三人稱走路：鏡頭在人後面 4.2 公尺偏右（`HERO.k3` 平滑切換，`land` 時回第一人稱），手上的釣竿 `rodRig` 搬到 `rodHold`（右手骨頭 `arm_R` 的手掌位置、朝身體前方），釣線照樣從竿尖出去。

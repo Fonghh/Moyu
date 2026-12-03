@@ -3599,7 +3599,7 @@ function pushOut(x, z, r) {
     let moved = false;
     for (const k of l) {
       const b = BLD[k];
-      if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue;
+      if (b.open || x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue;   // 開放式的棚子（魚市場）：只有柱子、牆、攤位擋人
       const pts = b.pts; let bd = 1e9, px = 0, pz = 0;
       for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
         const [ax, az] = pts[j], [bx, bz] = pts[i], ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1);
@@ -3627,7 +3627,8 @@ function tileFree(x, y) {
   }
   return true;
 }
-const TREE_GRID = new Map(), TGS = 8;   // 樹幹的圓（每 8 公尺一格）：[x, z, 半徑]
+const TREE_GRID = new Map(), TGS = 8;   // 擋路的圓（樹幹、柱子、停好的機車、船、桌椅…，每 8 公尺一格）：[x, z, 半徑]
+function addObst(x, z, r) { const k = Math.floor(x / TGS) + ',' + Math.floor(z / TGS); if (!TREE_GRID.has(k)) TREE_GRID.set(k, []); TREE_GRID.get(k).push([x, z, r]); }
 function treePush(x, z, r, n) {
   const gx = Math.floor(x / TGS), gz = Math.floor(z / TGS);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -3991,9 +3992,12 @@ function hField(x, z) {
   return h;
 }
 // 腳下的地面高度（相機、樹、房子用）
+const FLOORS = [];   // 墊高的地板：{ o（矩形）, y }
 function groundH(x, z) {
   const t = tAt(Math.floor(x / TX), Math.floor(z / TZ));
-  return t === T.DOCK ? .25 : t === T.QUAY ? QUAY_Y : Math.max(hField(x, z), WATER_Y);
+  let h = t === T.DOCK ? .25 : t === T.QUAY ? QUAY_Y : Math.max(hField(x, z), WATER_Y);
+  for (const f of FLOORS) { const dx = x - f.o.cx, dz = z - f.o.cz, u = dx * f.o.ca + dz * f.o.sa, v = -dx * f.o.sa + dz * f.o.ca; if (Math.abs(u) < f.o.L / 2 && Math.abs(v) < f.o.Wd / 2) h = Math.max(h, f.y); }
+  return h;
 }
 const GSX = REAL ? 5 : 1.25, GSZ = REAL ? 4 : 1, GW = Math.round(MW / GSX) + 1, GH = Math.round(MH / GSZ) + 1;
 const depthData = new Uint8Array(GW * GH);   // 水深（給水面上色、畫浪花）
@@ -4826,7 +4830,7 @@ function buildStreetProps() {
           const x = px + nx * poleSide * (w / 2 + .45), z = pz + nz * poleSide * (w / 2 + .45);
           if (groundOK(x, z, .2)) {
             const rot = Math.atan2(tx, tz) + Math.PI / 2, gy = groundH(x, z);
-            poles.push([x, z, gy, rot, '#ffffff']);
+            poles.push([x, z, gy, rot, '#ffffff']); addObst(x, z, .18);
             if (h % 4 === 0) trans.push([x, z, gy, rot, '#ffffff']);
             const cur = [x, z, gy, tx, tz];
             if (lastPole && Math.hypot(lastPole[0] - x, lastPole[1] - z) < 50) wires.push([lastPole, cur]);
@@ -4854,7 +4858,7 @@ function buildStreetProps() {
     if (it.type !== 'seafood' && it.type !== 'eatery') continue;
     const x = it.x + it.nx * 1.7, z = it.z + it.nz * 1.7;
     if (!groundOK(x, z, .3) || roadNear(x, z) < .2) continue;
-    const gy = groundH(x, z); tables.push([x, z, gy, 0, '#ffffff']);
+    const gy = groundH(x, z); tables.push([x, z, gy, 0, '#ffffff']); addObst(x, z, .55);
     for (let k = 0; k < 4; k++) { const ang = k * 1.57 + .5; stools.push([x + Math.cos(ang) * .7, z + Math.sin(ang) * .7, gy, 0, k % 2 ? '#d23a2e' : '#2f6fc0']); }
   }
   for (const b of BLD) if (b.shop === 'market' || b.shop === 'restaurant') {
@@ -4904,6 +4908,7 @@ function buildParkedScooters(items) {
       const mtx = new THREE.Matrix4().compose(p.set(x - gx, y, z - gz), q, sc);
       im.setMatrixAt(i, mtx); im.setColorAt(i, c.set(col));
       PARK.push({ x, z, im, i, mtx, world: new THREE.Matrix4().compose(p.set(x, y, z), q, sc), col, det: false });
+      for (const d of [-.45, .45]) addObst(x + Math.sin(r) * d, z + Math.cos(r) * d, .34);   // 機車擋路（前後兩個圓）
     });
     im.position.set(gx, 0, gz); im.castShadow = true; im.layers.set(1);
     im.geometry = geo; scene.add(im);
@@ -5111,7 +5116,7 @@ function buildPlaza() {
   for (let k = 0; k < 9; k++) {
     const a = k * 2.399, r = R * (.25 + (k % 3) * .22), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (ok(x, z)) lamps.push([x, z, groundH(x, z), a, '#ffffff']);
-    const bx = x + Math.cos(a + 1.2) * 3, bz = z + Math.sin(a + 1.2) * 3; if (k % 2 === 0 && ok(bx, bz)) benches.push([bx, bz, groundH(bx, bz), a, '#ffffff']);
+    const bx = x + Math.cos(a + 1.2) * 3, bz = z + Math.sin(a + 1.2) * 3; if (k % 2 === 0 && ok(bx, bz)) { benches.push([bx, bz, groundH(bx, bz), a, '#ffffff']); addObst(bx, bz, .6); }
   }
   const blue = '#2f62a8';
   const rg = [pBox(.06, 1.05, .06, -1, 0, 0, blue), pBox(2, .05, .05, 0, 1.0, 0, blue), pBox(2, .04, .04, 0, .55, 0, blue), pBox(2, .035, .035, 0, .12, 0, blue)];
@@ -5145,7 +5150,7 @@ function buildHarbourProps() {
     for (let d = 2; d < L - 1; d += 4.5) {
       const px = a[0] + tx * d, pz = a[1] + tz * d, h = hash(Math.round(px * 2), Math.round(pz * 2));
       // 繫船柱：離岸邊 0.5 公尺，每 9 公尺一支
-      if (Math.round(d / 4.5) % 2 === 0) { const x = px + nx * .5, z = pz + nz * .5; if (groundOK(x, z, .2)) bol.push([x, z, groundH(x, z), 0, h % 5 ? '#ffffff' : '#f2c230']); }
+      if (Math.round(d / 4.5) % 2 === 0) { const x = px + nx * .5, z = pz + nz * .5; if (groundOK(x, z, .2)) { bol.push([x, z, groundH(x, z), 0, h % 5 ? '#ffffff' : '#f2c230']); addObst(x, z, .22); } }
       if (h % 100 > 40) continue;
       // 一堆漁具：離岸邊 2～4.5 公尺
       const off = 2 + (h >>> 3) % 25 / 10, x = px + nx * off, z = pz + nz * off;
@@ -5479,6 +5484,7 @@ function buildRealTown() {
         if (Math.hypot(x - SPAWN.x * TX, z - SPAWN.y * TZ) < 22) continue;   // 出生點前面留空，看得到港池
         // 船頭朝外、跟堤岸垂直（台灣漁港常見的停法）
         boats.push({ x, z, yaw: Math.atan2(-nx, -nz) + Math.PI / 2 + ((h >>> 4) % 10 - 5) * .03, h, ph: (h % 628) / 100 });
+        { const bt = boats[boats.length - 1]; for (let d = -6.5; d <= 6.6; d += 2.6) addObst(x + Math.cos(bt.yaw) * d, z - Math.sin(bt.yaw) * d, 2.3); }   // 漁船擋路（開船時撞得到）
         STRUCT.push([x, z]);
       }
     }
@@ -5644,10 +5650,13 @@ function buildTemple(b) {
 function buildMarket(b) {
   const o = obbOf(b.pts), y = b.base + .25, eave = 6.5, rh = Math.min(4, o.Wd * .2);
   obbBox(o, 0, 0, y - .3, o.L, o.Wd, .35, 0x9c9890, { roughness: .95 });   // 地板
+  b.open = true; FLOORS.push({ o, y: y + .05 });   // 開放式棚子：走得進去，只有柱子、後牆、攤位擋人
+  const obst = (u, v, r) => { const [px, pz] = obbPt(o, u, v); addObst(px, pz, r); };
+  for (let u = -o.L / 2 + .3; u <= o.L / 2 - .3; u += .55) obst(u, -o.Wd / 2 + .2, .3);   // 後牆
   // 柱子
   const nu = Math.max(2, Math.round(o.L / 6)), nv = Math.max(1, Math.round(o.Wd / 8));
-  for (let i = 0; i <= nu; i++) for (const v of [-o.Wd / 2 + .3, o.Wd / 2 - .3]) obbBox(o, -o.L / 2 + .3 + i * (o.L - .6) / nu, v, y, .45, .45, eave, 0xe9edf0);
-  for (let j = 1; j < nv; j++) for (const u of [-o.L / 2 + .3, o.L / 2 - .3]) obbBox(o, u, -o.Wd / 2 + j * o.Wd / nv, y, .45, .45, eave, 0xe9edf0);
+  for (let i = 0; i <= nu; i++) for (const v of [-o.Wd / 2 + .3, o.Wd / 2 - .3]) { obbBox(o, -o.L / 2 + .3 + i * (o.L - .6) / nu, v, y, .45, .45, eave, 0xe9edf0); obst(-o.L / 2 + .3 + i * (o.L - .6) / nu, v, .32); }
+  for (let j = 1; j < nv; j++) for (const u of [-o.L / 2 + .3, o.L / 2 - .3]) { obbBox(o, u, -o.Wd / 2 + j * o.Wd / nv, y, .45, .45, eave, 0xe9edf0); obst(u, -o.Wd / 2 + j * o.Wd / nv, .32); }
   // 後牆（一半高）＋白色山牆
   obbBox(o, 0, -o.Wd / 2 + .2, y, o.L, .3, 2.6, 0xdfe5ea);
   // 鐵皮屋頂：沿長邊的雙斜屋頂，藍色浪板
@@ -5671,6 +5680,7 @@ function buildMarket(b) {
   for (let i = 0; i < nu; i++) for (const v of [-o.Wd * .22, o.Wd * .18]) {
     const u = -o.L / 2 + (i + .5) * o.L / nu;
     obbBox(o, u, v, y, o.L / nu * .7, 1.6, .95, 0xd8dde2, { roughness: .4, metalness: .3 });   // 不鏽鋼攤台
+    for (let du = -o.L / nu * .3; du <= o.L / nu * .3 + .01; du += .6) obst(u + du, v, .8);
     for (let k = 0; k < 3; k++) obbBox(o, u - o.L / nu * .25 + k * o.L / nu * .25, v, y + .95, .55, .8, .3, k === 1 ? 0x3a78c0 : 0xf6f6f2);
   }
   b.custom = true; b.signY = eave - 1.2;
@@ -6176,7 +6186,7 @@ function updateHero(dt, boat, rk) {
   HERO.yaw += Math.atan2(Math.sin(want - HERO.yaw), Math.cos(want - HERO.yaw)) * Math.min(1, dt * (ride.on ? 30 : 12));
   if (ride.on) {   // 坐在機車後座（機車的位置在人前面 0.55 公尺）
     const lean = clamp(ride.st * .16 * rk + (ride.lat || 0) * -.025, -.45, .45);
-    hero.position.set(P.x * TX + Math.sin(yaw) * .12, camGround + .2 * HERO_S, P.y * TZ + Math.cos(yaw) * .12); hero.rotation.set(0, yaw + Math.PI, lean, 'YXZ');
+    hero.position.set(P.x * TX - Math.sin(yaw) * .42, camGround + .24 * HERO_S, P.y * TZ - Math.cos(yaw) * .42); hero.rotation.set(0, yaw + Math.PI, lean, 'YXZ');   // 坐在坐墊前段（機車在人前面 0.55），手伸得到龍頭
   } else { hero.position.set(P.x * TX, camGround, P.y * TZ); hero.rotation.set(0, HERO.yaw, 0); }
   const nm = heroAnim(), a = playAct(R, nm, nm === 'Cast' ? .12 : .22, nm === 'Cast');
   if (nm === 'Cast' && a) {   // 蓄力時停在舉竿的那一格，放開才甩出去
@@ -6751,7 +6761,9 @@ function bobberPos(out) {
   if (state === 'bite') out.y -= .22 + Math.sin(gameT * 9) * .04;
   return out;
 }
-let camGround = null, lastYaw = yaw, rodSway = 0, rodAim = 0, rodYank = 0, rodLastAct = null;
+let camGround = null, lastYaw = yaw, rodSway = 0, rodAim = 0, rodYank = 0, rodLastAct = null, vTen = 0, rodBendNow = 0, rodBendV = 0;
+const lastLineEnd = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _ra = new THREE.Vector3(), _rm = new THREE.Matrix4();
+const ROD_W = [.1, .2, .3, .4];   // 竿子各節分到的彎曲（竿尖最多）
 function render3D(dt) {
   const boat = onBoat();
   if (REAL && frameNo % 2 === 0) updateRealBoats(dt * 2, 180);   // 港裡的漁船跟著浪起伏
@@ -6812,7 +6824,7 @@ function render3D(dt) {
   else if (state === 'land') tilt = -.25;
   rodRig.rotation.x += (tilt - rodRig.rotation.x) * Math.min(1, dt * 14);
   if (rodKick > 0) { rodRig.rotation.x += rodKick * .45 * Math.min(1, dt * 30); rodKick = Math.max(0, rodKick - dt * 5); }   // 挫竿：竿子猛地往上一挑
-  rodSegs.forEach(g => { g.rotation.x = -bend; });
+  const bendTgt = bend;   // 竿子的彎曲在下面依釣線方向套用（rodBend）
   // 搏鬥：竿子指向魚、被魚拉著往旁邊倒、魚發動（衝、甩頭、跳）時猛地一扯，張力大時一直抖
   let aim = 0, bank = 0;
   if (state === 'fight' && F) {
@@ -6834,6 +6846,18 @@ function render3D(dt) {
     HERO.rig.armR.updateWorldMatrix(true, false);
     rodHold.position.copy(HERO.rig.armR.localToWorld(V2.set(0, -.36, .05))); rodHold.rotation.set(0, HERO.yaw + Math.PI, 0); rodHold.updateMatrixWorld(true);
   } else if (rodRig.parent !== camera) { camera.add(rodRig); rodRig.position.set(.34, -.4, -.52); rodRig.scale.setScalar(.8); hand.visible = true; }
+  rodRig.updateMatrixWorld(true);
+  // 看得到的張力：拉緊時馬上繃起來，放鬆時慢慢垂下；魚衝刺、甩頭的瞬間張力也算進去
+  const tTen = state === 'fight' && F ? clamp(F.tens + F.spike * .6, 0, 1.2) : 0;
+  vTen += (tTen - vTen) * Math.min(1, dt * (tTen > vTen ? 14 : 3.5));
+  // 竿子彎曲：彈簧（張力突然沒了會彈回來晃一下）
+  const bTgt = state === 'fight' && F ? .08 + vTen * 1.2 : bendTgt * 2.2;
+  rodBendV += ((bTgt - rodBendNow) * 90 - rodBendV * 10) * Math.min(dt, .05); rodBendNow += rodBendV * Math.min(dt, .05);
+  // 往釣線的方向彎：把線的另一端換到竿子的座標，彎曲軸＝竿子軸 × 線的方向
+  if (fishLine.visible) { _rm.copy(rodRig.matrixWorld).invert(); _rv.copy(lastLineEnd).applyMatrix4(_rm); _rv.y = 0; } else _rv.set(0, 0, -1);   // 沒有線：往前彎一點
+  if (_rv.lengthSq() < 1e-6) _rv.set(0, 0, -1);
+  _ra.set(_rv.z, 0, -_rv.x).normalize();
+  rodSegs.forEach((g, k) => { g.quaternion.setFromAxisAngle(_ra, rodBendNow * ROD_W[k] * 1.6); });
   rodRig.updateMatrixWorld(true);
   const tip = rodTip.getWorldPosition(V1);
 
@@ -7059,8 +7083,8 @@ function render3D(dt) {
   fishLine.visible = !!lineEnd;
   if (lineEnd) {
     // 鬆緊：等魚時鬆一點，搏鬥時看張力（越緊越直）
-    const slack = state === 'fight' && F ? Math.max(0, (1 - F.tens * 1.6)) * .07 : sag * .07;
-    ropeStep(tip, lineEnd, slack, dt);
+    const slack = state === 'fight' && F ? Math.pow(Math.max(0, 1 - vTen * 1.5), 2) * .1 : sag * .07;   // 搏鬥：看得到的張力越大線越直
+    ropeStep(tip, lineEnd, slack, dt); lastLineEnd.copy(lineEnd);
     const a = fishLine.geometry.attributes.position;
     for (let n = 0; n < LINE_N; n++) a.setXYZ(n, rope.p[n].x, rope.p[n].y, rope.p[n].z);
     a.needsUpdate = true;
