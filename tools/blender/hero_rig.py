@@ -16,14 +16,14 @@ ATTACH = {   # 零件掛在哪根骨頭
     'thigh_L': ('ShortLeg_L', 'Leg_L', 'Sock_L', 'Shoe_L'), 'thigh_R': ('ShortLeg_R', 'Leg_R', 'Sock_R', 'Shoe_R'),
 }
 
-def decimate(target=9000):
+def decimate(target=9000, floor=500, keep=('Cap', 'Face')):
     ms = [o for o in bpy.data.objects if o.type == 'MESH']
-    big = [o for o in ms if len(o.data.polygons) > 300 and o.name not in ('Cap', 'Face')]   # 帽子分色、眼睛不減
+    big = [o for o in ms if len(o.data.polygons) > max(min(300, floor * 4), floor) and o.name not in keep]   # 帽子分色、眼睛不減
     small = sum(len(o.data.polygons) for o in ms if o not in big); bigN = sum(len(o.data.polygons) for o in big)
-    r = max(.012, (target - small) / max(1, bigN))
+    r = max(.012 if floor >= 100 else .002, (target - small) / max(1, bigN))
     for o in big:
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
-        md = o.modifiers.new('dc', 'DECIMATE'); md.ratio = min(1, max(r, 500 / len(o.data.polygons))); bpy.ops.object.modifier_apply(modifier='dc')   # 小零件至少留 500 面
+        md = o.modifiers.new('dc', 'DECIMATE'); md.ratio = min(1, max(r, floor / len(o.data.polygons))); bpy.ops.object.modifier_apply(modifier='dc')   # 小零件至少留 500 面
     print('decimate ratio', round(r, 3), [o.name for o in big])
     return sum(len(o.data.polygons) for o in ms)
 
@@ -85,11 +85,13 @@ def anims(arm):
         'arm_L': cyc(24, lambda t: ((fw(-.45 * S(t)), 0, -.08), None)), 'arm_R': cyc(24, lambda t: ((fw(.45 * S(t)), 0, .08), None)),
         'hips': cyc(24, lambda t: ((0, .06 * S(t), 0), .022 * abs(math.cos(t)))), 'chest': cyc(24, lambda t: ((.04, -.1 * S(t), 0), None)),
         'head': cyc(24, lambda t: ((0, .05 * S(t), 0), None))})
+    # 跑步（照參考圖）：整個人往前傾、頭也往前，重心落在前腳；步伐大、手臂大幅前後擺；每步重心上下彈一次
     action(arm, 'Run', 16, {
-        'thigh_L': cyc(16, lambda t: ((fw(1.0 * S(t) + .1), 0, 0), None), 16), 'thigh_R': cyc(16, lambda t: ((fw(-1.0 * S(t) + .1), 0, 0), None), 16),
-        'arm_L': cyc(16, lambda t: ((fw(-1.0 * S(t)), 0, -.18), None), 16), 'arm_R': cyc(16, lambda t: ((fw(1.0 * S(t)), 0, .18), None), 16),
-        'hips': cyc(16, lambda t: ((.06, .12 * S(t), 0), .075 * abs(math.cos(t)) - .02), 16), 'chest': cyc(16, lambda t: ((.24 + .05 * abs(math.cos(t)), -.18 * S(t), 0), None), 16),
-        'head': cyc(16, lambda t: ((-.14 - .05 * abs(math.cos(t)), .08 * S(t), 0), None), 16)})   # 跑步：重心上下彈、身體前傾
+        'thigh_L': cyc(16, lambda t: ((fw(1.15 * S(t) + .28), 0, 0), None), 16), 'thigh_R': cyc(16, lambda t: ((fw(-1.15 * S(t) + .28), 0, 0), None), 16),
+        'arm_L': cyc(16, lambda t: ((fw(-1.2 * S(t) + .15), 0, -.3), None), 16), 'arm_R': cyc(16, lambda t: ((fw(1.2 * S(t) + .15), 0, .3), None), 16),
+        'hips': cyc(16, lambda t: ((.16, .16 * S(t), 0), .09 * abs(math.cos(t)) - .03), 16),
+        'chest': cyc(16, lambda t: ((.3 + .06 * abs(math.cos(t)), -.22 * S(t), .04 * S(t)), None), 16),
+        'head': cyc(16, lambda t: ((-.04 + .04 * abs(math.cos(t)), .1 * S(t), 0), None), 16)})
     # 拋竿：右手往後舉過頭 → 往前甩 → 停在前面（不循環）
     action(arm, 'Cast', 30, {
         'arm_R': [(1, (fw(.9), 0, .1), None), (9, (fw(2.7), 0, .15), None), (14, (fw(1.6), 0, .1), None), (18, (fw(.9), 0, .05), None), (30, (fw(1.0), 0, .05), None)],
@@ -114,6 +116,11 @@ def anims(arm):
         'thigh_L': cyc(30, lambda t: ((fw(1.45), 0, -.12), None), 2), 'thigh_R': cyc(30, lambda t: ((fw(1.45), 0, .12), None), 2),
         'arm_L': cyc(30, lambda t: ((fw(1.15), 0, -.12), None), 2), 'arm_R': cyc(30, lambda t: ((fw(1.15), 0, .12), None), 2),
         'chest': cyc(30, lambda t: ((.15, 0, 0), None), 2)})
+    # 坐著釣魚（老釣客）：坐姿＋雙手握竿
+    action(arm, 'SitFish', 60, {
+        'thigh_L': cyc(60, lambda t: ((fw(1.45), 0, -.12), None), 2), 'thigh_R': cyc(60, lambda t: ((fw(1.45), 0, .12), None), 2),
+        'arm_R': cyc(60, lambda t: ((fw(1.0 + .04 * S(t)), 0, .05), None)), 'arm_L': cyc(60, lambda t: ((fw(.85 + .04 * S(t)), 0, -.35), None)),
+        'chest': cyc(60, lambda t: ((.12 + .02 * S(t), 0, 0), None)), 'head': cyc(60, lambda t: ((.1, .06 * S(t * .5), 0), None))})
     # 招手（店家打招呼）
     action(arm, 'Wave', 30, {
         'arm_R': cyc(30, lambda t: ((fw(2.5), 0, .35 + .3 * S(t)), None)), 'arm_L': cyc(30, lambda t: ((fw(.1), 0, -.08), None)),

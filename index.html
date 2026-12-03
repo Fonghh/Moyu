@@ -2110,10 +2110,11 @@ const SZ_RATIO = [() => Math.pow(Math.random(), 2.5) * .6, () => Math.pow(Math.r
 // 魚影大小要對上釣到的東西：小魚影是小魚（偶爾撈到雜物、奇物），大魚影只會是大型魚
 const sizeClass = f => { const m = (f.size[0] + f.size[1]) / 2; return m < 30 ? 0 : m < 90 ? 1 : 2; };
 const SIZE_FIT = [1, .15, .01];
-function pickFish(water, sz) {
+function pickFish(water, sz, junkOnly) {
   const list = FISH.filter(f => f.water.includes(water)), lure = LURE_BY[S.bait];
   const ws = list.map(f => {
     if (f.mutant) return 0;
+    if (junkOnly) return f.junk ? f.w : f.special ? f.w * .4 : 0;   // 奇物比雜物少一點
     if (f.junk || f.special) return sz === 0 ? f.w : sz === 1 ? f.w * .2 : 0;
     if (ONLY_BAIT[f.id] && S.bait !== ONLY_BAIT[f.id]) return 0;
     const base = RAR[f.rar].w * SZ_MULT[sz][f.rar] * SIZE_FIT[Math.abs(sizeClass(f) - sz)] * (f.rar >= 2 && hasBuff('sashimi') ? 1.5 : 1);   // 生魚片：稀有魚多
@@ -2163,7 +2164,7 @@ function startFight() {
   spot.shadow = null; nibbleK = 0;
   const water = TILES[spot.t].water;
   // 游過來咬餌的那條魚；沒有魚游過來的話（等太久）是隨機的東西，可能是雜物、奇物
-  const f = fish ? fish.f : pickFish(water, 0);   // 等太久沒魚來：多半是雜物、小魚
+  const f = fish ? fish.f : pickFish(water, 0, true) || pickFish(water, 0);   // 沒有魚游過來：只會是雜物、奇物（看得到的魚影才釣得到）
   const ratio = f.special ? 0 : fish && !f.mutant ? fish.ratio : f.mutant ? rand(.3, 1) : SZ_RATIO[Math.min(sz, 2)]();
   const size = f.special ? 0 : Math.round((f.size[0] + (f.size[1] - f.size[0]) * ratio) * 10) / 10;
   const lv = fishLv(f, ratio), diff = lv - S.rod;
@@ -3478,7 +3479,8 @@ const onBoat = () => !!TILES[tileAt(Math.floor(P.x), Math.floor(P.y))].water;
 // 圓形（半徑 r 公尺）碰到房子：推到牆外，回傳 [x, z, 法線x, 法線z]；已經卡在牆裡也會推出來
 function pushOut(x, z, r) {
   let nx = 0, nz = 0;
-  if (!REAL) return [x, z, 0, 0];
+  if (TREE_GRID.size) { const n = [0, 0]; [x, z] = treePush(x, z, r, n); nx += n[0]; nz += n[1]; }   // 樹幹
+  if (!REAL) { const nl = Math.hypot(nx, nz); return nl ? [x, z, nx / nl, nz / nl] : [x, z, 0, 0]; }
   for (let it = 0; it < 3; it++) {
     const l = BGRID.get(Math.floor(x / BG) + ',' + Math.floor(z / BG)); if (!l) break;
     let moved = false;
@@ -3502,13 +3504,28 @@ function pushOut(x, z, r) {
   }
   const nl = Math.hypot(nx, nz); return nl ? [x, z, nx / nl, nz / nl] : [x, z, 0, 0];
 }
-// 地形格子能不能進（水、碼頭邊、店面格），不管房子
+// 地形格子能不能進（水、碼頭邊、店面格），不管房子；樹林格可以走（只有樹幹擋路，見 pushOut），地圖最外圈還是擋住
 function tileFree(x, y) {
   const ox = .3 / TX, oy = .3 / TZ;
   for (const [a, b] of [[-ox, -oy], [ox, -oy], [-ox, oy], [ox, oy]]) {
-    if (!canEnter(tileAt(Math.floor(x + a), Math.floor(y + b)))) return false;
+    const i = Math.floor(x + a), j = Math.floor(y + b), t = tileAt(i, j);
+    if (t === T.FOREST && i > 0 && j > 0 && i < W - 1 && j < H - 1) continue;
+    if (!canEnter(t)) return false;
   }
   return true;
+}
+const TREE_GRID = new Map(), TGS = 8;   // 樹幹的圓（每 8 公尺一格）：[x, z, 半徑]
+function treePush(x, z, r, n) {
+  const gx = Math.floor(x / TGS), gz = Math.floor(z / TGS);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const l = TREE_GRID.get((gx + a) + ',' + (gz + b)); if (!l) continue;
+    for (const t of l) {
+      const dx = x - t[0], dz = z - t[1], d = Math.hypot(dx, dz), m = r + t[2];
+      if (d >= m || d < 1e-4) continue;
+      x += dx / d * (m - d); z += dz / d * (m - d); n[0] += dx / d; n[1] += dz / d;
+    }
+  }
+  return [x, z];
 }
 // 移動一段（公尺）：先推離房子、再照格子一個方向一個方向檢查；回傳撞到的法線（沒撞到 null）
 function moveBody(dx, dz, r, ok) {
@@ -3779,15 +3796,15 @@ const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAtten
 }
 // 雲：柔和的雲朵貼圖，一片一片面向鏡頭
 const cloudTex = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d');
-  for (let k = 0; k < 26; k++) {
-    const px = 24 + Math.random() * 80, py = 50 + Math.random() * 40 - Math.abs(px - 64) * .3, r = 14 + Math.random() * 20;
-    const g = x.createRadialGradient(px, py, 0, px, py, r);
-    g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const N = 128, A = new Float32Array(N * N), D = new Uint8Array(N * N * 4), blobs = [];
+  for (let k = 0; k < 26; k++) { const px = 24 + Math.random() * 80; blobs.push([px, 50 + Math.random() * 40 - Math.abs(px - 64) * .3, 14 + Math.random() * 20]); }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let a = 0;
+    for (const [px, py, r] of blobs) { const d = Math.hypot(x - px, y - py) / r; if (d < 1) a = a + (1 - a) * .55 * (1 - d); }   // 一團團疊起來（跟原本的漸層一樣）
+    const i = (y * N + x) * 4, g = 242 + Math.round(a * 13);   // 白到淡灰
+    D[i] = D[i + 1] = g; D[i + 2] = Math.min(255, g + 3); D[i + 3] = Math.round(a * 255);
   }
-  return new THREE.CanvasTexture(c);
+  const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); t.flipY = true; t.needsUpdate = true; return t;
 })();
 const cloudMat = new THREE.SpriteMaterial({ map: cloudTex, color: 0xffffff, transparent: true, depthWrite: false, fog: false });
 const clouds = new THREE.Group(); clouds.position.set(MW / 2, 0, MH / 2); scene.add(clouds);
@@ -4203,6 +4220,7 @@ function buildTrees() {
     }
   }
   if (REAL) for (const [x, z] of REAL.trees) { const h = hash(Math.round(x), Math.round(z)); trees.push([x, z, .8 + (h % 50) / 100, (h % 97) / 97]); }
+  for (const [x, z, sc] of trees) { const k = Math.floor(x / TGS) + ',' + Math.floor(z / TGS); if (!TREE_GRID.has(k)) TREE_GRID.set(k, []); TREE_GRID.get(k).push([x, z, .28 * sc]); }   // 只有樹幹擋路
   // 樹：樹幹＋三團圓圓的樹冠
   const crownGeo = new THREE.SphereGeometry(1, 8, 5), crownMat = toon(0xffffff);
   chunked(new THREE.CylinderGeometry(.16, .26, 1.8, 6), toon(0x8a5a32), trees, 1, (im, [x, z, sc], n) => {
@@ -4861,7 +4879,46 @@ function buildPeople() {
     rod.setMatrixAt(i, m4.clone().multiply(new THREE.Matrix4().makeTranslation(.22, .7, .3)));
   });
   for (const im of [PEOPLE.wBody, PEOPLE.wHead, fbM, fhM, rod]) { im.castShadow = true; im.frustumCulled = false; scene.add(im); }
-  PEOPLE.fBody = fbM;
+  PEOPLE.fBody = fbM; PEOPLE.fHead = fhM; PEOPLE.rod = rod;
+  loadPeopleModels();
+}
+// 路人模型：6 種（0～4 走路的、5 老釣客），一個人一個蒙皮網格；載好前先用方塊人
+function cloneSkinned(src) {
+  const c = src.clone(true), bones = {};
+  c.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  c.traverse(o => { if (o.isSkinnedMesh) { const sk = o.skeleton; o.bind(new THREE.Skeleton(sk.bones.map(b => bones[b.name]), sk.boneInverses), o.bindMatrix); o.castShadow = true; } });
+  return c;
+}
+function loadPeopleModels() {
+  if (!gltfLoader) return;
+  Promise.all([0, 1, 2, 3, 4, 5].map(k => new Promise(res => gltfLoader.load('assets/chars/people_' + k + ASSET_EXT, g => {
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const c = o.geometry.attributes.color;   // 頂點顏色是線性的，遊戲畫面沒有 sRGB 轉換
+      if (c && !o.geometry.userData.srgb) { o.geometry.userData.srgb = 1; const a = c.array; for (let i = 0; i < a.length; i++) { const v = a[i]; a[i] = v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055; } c.needsUpdate = true; }
+      o.material.metalness = 0; o.material.roughness = .8;
+    });
+    res(g);
+  }, undefined, () => res(null))))).then(gs => {
+    if (gs.some(g => !g)) return;
+    const mk = (g, anim, s) => {
+      const o = cloneSkinned(g.scene); o.scale.setScalar(HERO_S * s); o.visible = false; scene.add(o);
+      const mix = new THREE.AnimationMixer(o), clip = g.animations.find(c => c.name === anim);
+      if (clip) { const a = mix.clipAction(clip); a.play(); a.time = Math.random() * clip.duration; }
+      return { o, mix };
+    };
+    PEOPLE.walkers.forEach((w, i) => { w.m = mk(gs[i % 5], 'Walk', .9 + (hash(i, 9) % 15) / 100); });
+    const stool = new THREE.BoxGeometry(.36, .5, .32), stoolM = toon(0x4a6fa5, { roughness: .7 });
+    PEOPLE.fishers.forEach((f, i) => {
+      f.m = mk(gs[5], 'SitFish', 1); f.m.o.position.set(f.x, groundH(f.x, f.z), f.z); f.m.o.rotation.y = f.yaw; f.m.o.visible = true;
+      const st = new THREE.Mesh(stool, stoolM); st.position.set(f.x - Math.sin(f.yaw) * .02, groundH(f.x, f.z) + .25, f.z - Math.cos(f.yaw) * .02); st.rotation.y = f.yaw; st.castShadow = true; scene.add(st);   // 小板凳
+      const m4 = new THREE.Matrix4().compose(new THREE.Vector3(f.x, groundH(f.x, f.z), f.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.yaw), new THREE.Vector3(1, 1, 1));
+      PEOPLE.rod.setMatrixAt(i, m4.multiply(new THREE.Matrix4().makeTranslation(-.18, .82, .34)));   // 釣竿拿在手上
+    });
+    PEOPLE.rod.instanceMatrix.needsUpdate = true;
+    PEOPLE.wBody.visible = PEOPLE.wHead.visible = PEOPLE.fBody.visible = PEOPLE.fHead.visible = false;
+    PEOPLE.models = true;
+  });
 }
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _pu = new THREE.Vector3(0, 1, 0), _p1 = new THREE.Vector3(1, 1, 1);
 let peopleTalkT = 0;
@@ -4875,10 +4932,16 @@ function updatePeople(dt) {
     const a = w.r.p[k - 1], b = w.r.p[k], t = (w.s - w.L[k - 1]) / Math.max(.01, w.L[k] - w.L[k - 1]);
     let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const side = w.off * (w.dir > 0 ? 1 : -1), x = a[0] + (b[0] - a[0]) * t - dz * side, z = a[1] + (b[1] - a[1]) * t + dx * side;
+    if (w.m) {   // 黏土人：70 公尺內才畫、才播動畫
+      const far = Math.abs(x - cx) + Math.abs(z - cz) > 70; w.m.o.visible = !far;
+      if (!far) { w.m.o.position.set(x, groundH(x, z), z); w.m.o.rotation.y = Math.atan2(dx * w.dir, dz * w.dir); w.m.mix.update(dt * w.sp / 1.1); }
+      return;
+    }
     if (Math.abs(x - cx) + Math.abs(z - cz) > 160) { _pm.makeScale(0, 0, 0); }
     else { _pq.setFromAxisAngle(_pu, Math.atan2(dx * w.dir, dz * w.dir)); _pm.compose(_pv.set(x, groundH(x, z) + Math.abs(Math.sin(gameT * 6 + w.ph)) * .04, z), _pq, _p1); }
     PEOPLE.wBody.setMatrixAt(i, _pm); PEOPLE.wHead.setMatrixAt(i, _pm);
   });
+  if (PEOPLE.models) for (const f of PEOPLE.fishers) { const near = Math.abs(f.x - cx) + Math.abs(f.z - cz) < 70; if (near) f.m.mix.update(dt); f.m.o.visible = near; }
   PEOPLE.wBody.instanceMatrix.needsUpdate = PEOPLE.wHead.instanceMatrix.needsUpdate = true;
   // 走近老釣客：說一句今天的釣況（每位 90 秒說一次）
   if ((peopleTalkT -= dt) > 0 || state !== 'walk') return; peopleTalkT = .5;

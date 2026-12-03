@@ -7,9 +7,19 @@ from shape import *
 
 H0 = 1.33   # 頭的中心高度（全身約 1.6，加帽子約 1.66；頭高約 0.4 → 4 頭身）
 
+VARIANT = {}   # 路人變化：{材質名: 色碼}，'_cap': 'fish'／'straw'（斗笠）／None，'_bag'、'_rod'：要不要背包、釣竿，'_long'：長髮
+
 def Mh(name, hexs, *a, **k):
     """材質＋記住原本的色碼（匯出 glb 前寫回 Base Color，不然匯出器讀不到接在節點上的顏色）"""
+    hexs = VARIANT.get(name, hexs)
     m = M(name, hexs, *a, **k); m['hex'] = hexs; return m
+
+def straw_hat(m):
+    """斗笠：寬寬的圓錐，戴在頭上"""
+    st = Mh('straw', '#d6c088', .85)
+    a = cyl2(.34, .13, 0, .01, H0 + .17, st, 32, r2=.02)
+    b = cyl2(.2, .05, 0, .01, H0 + .12, st, 24)
+    return join([a, b], 'Cap')
 
 def mats():
     return dict(
@@ -60,6 +70,9 @@ def hair(m):
     for k, x in enumerate((-.12, -.065, -.005, .055, .115)):   # 瀏海：圓圓的一瓣瓣，尖端往下
         z = H0 + .08 - (.012 if k in (1, 3) else 0)
         P.append(ell(.045, .045, .065, x, -.15 + abs(x) * .25, z, m['hair'], rx=-.35, ry=-x * 2.5))
+    if VARIANT.get('_long'):   # 長髮：後面和兩側垂到肩膀
+        P.append(ell(.19, .13, .17, 0, .07, H0 - .12, m['hair']))
+        for s in (-1, 1): P.append(ell(.07, .1, .16, s * .16, .01, H0 - .1, m['hair']))
     for k, x in enumerate((-.08, 0, .08)):   # 後頸
         P.append(ell(.05, .045, .045, x, .15, H0 - .085 + (.01 if k != 1 else 0), m['hair']))
     return clay(P, 'Hair', voxel=.006, smooth=10)
@@ -199,7 +212,10 @@ def build():
     hands = arms_hands(m)
     lower = shorts_legs(m)
     shoes = [shoe(s, m) for s in (-1, 1)]
-    cp = cap(hd, m); bg = bag(hb, m); rd = rod(m)
+    ck = VARIANT.get('_cap', 'fish')
+    cp = cap(hd, m) if ck == 'fish' else straw_hat(m) if ck == 'straw' else None
+    bg = bag(hb, m) if VARIANT.get('_bag', True) else None
+    rd = rod(m) if VARIANT.get('_rod', True) else None
     groups = {'Hero_Body': [hd, fc, hr] + hands + [o for o in lower if o.name.startswith(('Leg', 'Sock'))],
               'Hero_Clothes': [hb, hdet, sleeves[1], sleeves[-1]] + [o for o in lower if not o.name.startswith(('Leg', 'Sock'))] + shoes,
               'Hero_Accessories': [cp, bg, rd]}

@@ -29,6 +29,9 @@
 - 匯出 glb 前要把顏色寫回 Principled 的 Base Color（`hero.Mh()` 記色碼），顏色接在節點上匯出器讀不到，遊戲裡會整個變白。
 - 減面 `DECIMATE` 要先選取物件再套用；ratio 算的是三角面，小零件要留底線（至少 500 面），帽子和眼睛不要減。主角最後約 2.8 萬三角面、670KB。
 - 審閱時先出正面／45 度／側面／背面＋臉部特寫給使用者看，確定了再綁骨架、進遊戲。
+- 跑步要整個人往前傾（hips＋chest 約 0.45 弧度）、步伐大、手臂大擺、每步上下彈；只加大擺幅看起來還是像走路。
+- 路人用同一套做法的低面數版（`people.py`：`hero.VARIANT` 換顏色／長髮／斗笠，材質色烤成頂點色、零件權重 1 綁骨頭、合成一個蒙皮網格，約 1.8k 面、100KB）；遊戲裡複製要重綁骨架（`cloneSkinned()`），頂點色要轉 sRGB。
+- iPhone Safari 的防追蹤會在 canvas 讀出來的像素加彩色雜訊：半透明的大貼圖（雲）不要用 canvas 畫，直接算成 `DataTexture`。
 
 ## 安全
 - 不要把任何金鑰、密碼、token 或憑證存進 repo。
@@ -68,7 +71,7 @@
 - 順暢度：`QUALITY` 畫質等級，`watchFps()` 依實際幀率自動調整解析度、陰影、描邊。
 - 特效：`splashRing()` 水花波紋、`biteGlow` 上鉤閃光、`catchRays`／`stars` 釣到時的放射光和星星。
 - 操作：觸控只有左下角是搖桿 `joy`（畫面左半、下方 `CFG.joyZoneH` 高度；底座 `#joyBase` 平常半透明停在左下，按在附近以底座為中心），其他地方都是轉頭 `look`（`yaw`／`pitch`）；電腦 WASD、方向鍵、滑鼠拖曳。拋竿方向就是視線方向。
-- 碰撞：`pushOut(x, z, r)` 把圓推出房子外（卡在牆裡也會推出來），`moveBody()` 先推離房子再照格子 `tileFree()` 檢查，走路、騎車都沿著牆滑，不會卡住。
+- 碰撞：`pushOut(x, z, r)` 把圓推出房子外、也推出樹幹（`TREE_GRID`，半徑 0.28×樹的大小；樹林格本身可以走，地圖最外圈還是擋），`moveBody()` 先推離房子再照格子 `tileFree()` 檢查，走路、騎車都沿著牆滑，不會卡住。
 - 載入畫面 `#boot`＋`renderer.compile()` 熱身，蓋好才進場。
 - 店面是房子（不能走進去）。真實地圖：有功能的店鐵捲門全拉開（`frontEdge()` 離馬路遠也算、開間 `INTS` 帶 `shop`），老闆站在店裡櫃台後面；開不出店面的建築（餐廳、魚市場）在招牌下貼一面亮燈的店面＋櫃台。門口有條紋雨遮、頭上飄著大圖示 `shopFront()`（`FRONT_LOOK`：🐟🍲🎣🎰，不吃霧）。店家老闆 `KEEPERS`（`buildKeepers(signs)`）看到人走近會招手、轉頭，3.2 公尺內下竿鍵變成「交談」（`talkTo`／`talkable()`／`talkNow()`，騎車慢下來也行），按了才 `openShop()`；不再一碰到牆就開店（以前騎車撞進魚市場會一直跳視窗、人動不了）。舊地圖還是撞店門開店，但要先走離店門 `shopTouch` 才會重設。
 - 隱藏模式的報表 `drawSheet()`（`cellText()` 產生假資料）；右上角小地圖 `#miniBox`（卡通配色 `MAP_COL`），點擊 `openMap()` 放大。
@@ -77,7 +80,7 @@
 - 特殊物品 `SPECIALS`（奇物，`emoji` 當圖）；餌料偏好 `LIKES`、`ONLY_BAIT`；裝備 `RODS`、`LINES`（釣線耐久 `hp`）、`REELS`（收線倍率 `sp`、磨損倍率 `wear`）、`BAITS`；存檔 `S.rod`／`S.line`／`S.reel` 是等級。
 - 魚的力量等級 `fishLv()` 對上釣竿等級：差 1 級吃力、差 2 級很難拉，差 3 級直接斷線。
 - 水裡的魚 `shadows`（名字沿用）：每條魚出生時就有魚種 `f`、大小 `size`（`rollFish()`，`SZ_MULT`／`SIZE_FIT`），在水裡自己游（`updateShadows()`）：小魚 `SCHOOLERS` 成群跟著帶頭魚（`leader`）、大魚到礁石和碼頭柱子 `STRUCT` 旁休息（`rest`）、到水底覓食（`feed`）。近的畫成會擺動的立體魚（`syncShadows()`／`getSwimmer()`，身體在 shader 裡擺），遠的畫影子。
-- 咬餌：`findBiter()` 挑附近的魚 → `hookFish()` → `biteMove()` 依序 approach（游過來）→ circle（繞圈）→ nibble（輕啄，浮標往下點 `nibbleK`）→ decide → take（吞餌，`state = 'bite'`，浮標被拖著走）或 leave。咬法看魚種 `biteStyle()`；吃不吃看餌 `baitAccept()`（喜歡的餌、誘餌只有掠食魚、`ONLY_BAIT`）。釣上來的就是游過來的那條魚。試探中太早拉只會提示、不會收竿。
+- 咬餌：`findBiter()` 挑附近的魚 → `hookFish()` → `biteMove()` 依序 approach（游過來）→ circle（繞圈）→ nibble（輕啄，浮標往下點 `nibbleK`）→ decide → take（吞餌，`state = 'bite'`，浮標被拖著走）或 leave。咬法看魚種 `biteStyle()`；吃不吃看餌 `baitAccept()`（喜歡的餌、誘餌只有掠食魚、`ONLY_BAIT`）。釣上來的就是游過來的那條魚；沒有魚游過來、等太久的話只會鉤到雜物或奇物（`pickFish(w, 0, true)`），看得到魚影的地方才釣得到魚。試探中太早拉只會提示、不會收竿。
 - 商店：店面格 `T.SHOP_T`／`T.SHOP_M`，走進去 `openShop()`，店員台詞在 `NPC`；今日行情 `hotList()` 每 30 分鐘換；售價 `priceOf()`。
 - 拋竿 `castNow(力道, 偏角)`：甩竿 `swipe`（按住下竿鍵往下拉、往上甩，`releaseCharge()` 用最後 160ms 的速度算力道、左右偏一點）；按住不動就用舊的蓄力（`castPower()` 0→1→0 擺盪，鍵盤也是這個）；體感拋竿 `S.opt.motion`（`devicemotion` 揮動手機，iPhone 要 `askMotion()` 允許）。落點 `aimSpot()`，距離 `CFG.castMin`～`castMax`。
 - 三種釣法 `RIGS`（下竿鍵左邊的 `#rigBtn` 切換浮釣／沉底，鍵盤 R；裝誘餌就是路亞），`rigOf()` 下竿時記在 `spot.rig`：浮釣看浮標；沉底 `sinker` 沉到水底（`spot.sink`）、看竿尖抖動，底棲魚 `BOTTOM_FISH` 多（`rigMult()`）；路亞 `lureMesh` 按住收線（`CFG.lureSp`），節奏 `lureR`，魚 `follow` 跟在後面，「收一收、停一停」最會咬。
@@ -119,7 +122,7 @@
   - 視角：`toggleCam()`（`#camBtn`，鍵盤 V，走路騎車共用 `S.cam3`，預設第三人稱）第一人稱／車後視角 `ride.cam3`（鏡頭用 `pushOut` 不穿牆），甩尾時鏡頭 `ride.camYaw` 慢一點跟上；第三人稱騎車時主角坐在後座（動畫 Sit）。
   - 碰撞：車身半徑 0.5＋車頭；撞牆把往牆裡的速度拿掉、沿牆滑，正面撞太快彈回一點；不能下水；真實地圖騎到店家老闆前面慢下來按「交談」會自動下車開店（舊地圖騎到店門口自動停車進店）。
   - 繞港計時賽 `RACE`：`buildRace()` 從出生點附近最寬的路沿真實道路串約 700 公尺（起點離店家老闆 22 公尺以上，拱門不擋店門），每 55 公尺一個檢查點、到底折返；騎過起點拱門開始計時，`raceCheck()`／`updateRace()`、上方計時 `#raceHud`、箭頭 `#raceArrow`、小地圖紅點；完成給獎金，最佳紀錄 `S.raceBest`；比賽中放搏鬥鼓點音樂。
-  - 模型：`tools/blender/scooter.py`（復古速克達，`PART=paint/rest` 分兩個 glb 匯出），載好後 `useScooterModel()` 換上薄荷綠的那台。
+  - 模型：`tools/blender/scooter.py`（復古速克達，`PART=paint/rest` 分兩個 glb 匯出；車頭朝 -Y，排氣管在 -X＝騎士右手邊），載好後 `useScooterModel()` 換上薄荷綠的那台。
   - 畫面：`rideStep()` 移動，`updateScooter()` 畫龍頭、儀表、雙手、晚上的大燈光。下車後機車停在原地 `ride.park`，引擎聲在 `updateSound()`。
 - 立體魚 `make3DFish()`（`FISH_BODY` 對應魚圖身體範圍的球體＋尾鰭、背鰭、胸鰭）、`animFish(o, 相位, 幅度, 彎度)` 身體擺動甩尾＋整條彎成 C 字、`showFish3D()`／`fishLen()`；搏鬥整場都畫立體魚（14m 外才加影子），跳水有好幾種跳法 `F.jStyle`（arc 弧線、spin 翻滾、headshake 甩頭、tailwalk 尾巴走水、小魚 flop），累了側躺翻白肚；引拔掙扎的快慢方向 `L.f1`／`L.f2`／`L.sd` 每次隨機。
 - 釣具箱 `openBox()`（右邊 🧰 按鈕）：上面四格身上的裝備 `BOX_SLOTS`（釣竿、釣線、捲線器、餌），中間是持有的釣具格子（數量、新東西的藍色「!」記在 `S.seen`），下面說明卡（數值條 `gearStats()`、容易釣到的魚 `gearFish()`，沒釣過的只顯示剪影、小故事 `GEAR_STORY`）。點一下看說明、再點一下或按「換上」就裝上。持有的最高等級在 `S.own`，正在用的在 `S.rod`／`S.line`／`S.reel`。釣具的卡通圖 `gearImg()`（商店表格也用）。
@@ -135,7 +138,7 @@
 - 水族箱 `S.tank`（背包「水族箱」分頁，最多 `TANK_N` 條）：`toTank()` 從漁獲放進去（最大那條）、`tankView()` 畫面上的魚在缸裡游（canvas 動畫，顏色跟著時間）、`tankIncome()` 觀賞門票（依魚的價值，`S.tankAt` 記上次結算）。
 - 今日挑戰 `S.daily`（`daily()` 依日期 `today()` 產生三個 `newDaily()`：指定魚或尺寸、釣法或時段、幾種不同的魚），`dailyCheck()` 釣到時檢查，完成直接給獎金；顯示在釣況視窗 `dailyBox()`。
 - 新手任務 `TUT`／`S.tut`（6 步：下竿 → 挫竿 → 拉上來 → 魚市場 → 釣具行 → 騎車去餐廳，`tutDone(k)` 在 `castNow`、`hookFx`、`endFight`、`openShop` 觸發；完成給 $500、`S.tut = 99`；舊存檔釣過魚的直接算完成）。左上任務卡 `#task`（`updateTask()`，教完後顯示今日挑戰，點一下看釣況），有目標的步驟畫面上方有指路箭頭 `#taskArrow`。
-- 路人和老釣客 `PEOPLE`（`buildPeople()`／`updatePeople()`）：22 個路人沿出生點 260 公尺內的路走、到底折返（160 公尺外不畫）；7 位戴斗笠的老釣客坐在港池邊釣魚，走近 3 公尺會說今天的釣況（活躍的魚、潮汐、計時賽、魚市場、魷魚船；每位 90 秒說一次）。人物是 `personParts()` 合成的簡單造型，衣服跟頭分兩個 InstancedMesh（材質也要分開，同一個材質有沒有每個人的顏色會出錯）。
+- 路人和老釣客 `PEOPLE`（`buildPeople()`／`updatePeople()`）：模型是 `assets/chars/people_0～5.glb`（跟主角同風格的黏土人，`loadPeopleModels()`，70 公尺內才畫、播 Walk／SitFish 動畫，載好前用方塊人）；22 個路人沿出生點 260 公尺內的路走、到底折返；7 位戴斗笠的老釣客坐在小板凳上在港池邊釣魚，走近 3 公尺會說今天的釣況（活躍的魚、潮汐、計時賽、魚市場、魷魚船；每位 90 秒說一次）。人物是 `personParts()` 合成的簡單造型，衣服跟頭分兩個 InstancedMesh（材質也要分開，同一個材質有沒有每個人的顏色會出錯）。
 - 背包 `bag`（`moyu.bag`）與金錢、裝備、圖鑑 `S`（`moyu.save`）存在 localStorage。
 - 雲端存檔：在 claude.ai 測試網頁（artifact）上玩時，`saveAll()` 也把進度寫到每個人私人的 `data/users/<id>/moyu`（`cloudSave()`，需要 artifact 的 `db`、`user` 能力）；開啟時比較 `S.at`，雲端比較新就讀回來。一般網址沒有 `window.claude`，只用 localStorage。
 - 新增存檔欄位時要給預設值（`S` 的初始值或讀檔後補上），舊存檔才不會壞掉。
