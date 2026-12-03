@@ -2132,6 +2132,7 @@ function press(e) {
   if (boss || CRASH) return;
   if (state === 'charge' && S.opt.motion) { state = 'walk'; toast('取消拋竿'); return; }
   if (state === 'walk' && talkable()) { talkNow(); return; }   // 店家老闆面前：交談（開店）
+  if (state === 'walk' && catNear) { petCat(); return; }   // 貓咪旁邊：摸貓
   if (state === 'walk' && ride.on) { ride.hb = true; return; }   // 騎車時：按住甩尾（手煞車）
   if (state === 'walk') {
     if (!aimSpot(1)) { toast('前面拋不到水，轉向水面再下竿'); return; }
@@ -3611,7 +3612,7 @@ function update(dt) {
       waitT = 99;   // 路亞不會鉤到雜物
     }
     if (!spot.shadow && (spot.rig !== 'lure' || gameT - lureR.lastMove < 2)) {   // 路亞要動過，魚才會注意到
-      nextBiteT -= dt * (weather.wait ? 1 / weather.wait : 1) * (1 + (LURE_BY[S.bait] ? LURE_BY[S.bait].cut : 0)) * (1 + .35 * hasBuff('fry'));
+      nextBiteT -= dt * (weather.wait ? 1 / weather.wait : 1) * (1 + (LURE_BY[S.bait] ? LURE_BY[S.bait].cut : 0)) * (1 + .35 * hasBuff('fry')) * (1 + .1 * hasBuff('cat')) * (FRENZY && Math.hypot(spot.x * TX - FRENZY.wx, spot.y * TZ - FRENZY.wz) < 12 ? 2.2 : 1);   // 貓咪好運、魚群附近咬得快
       if (nextBiteT <= 0) { const s = findBiter(spot.x, spot.y, 14); if (s) hookFish(s); else nextBiteT = rand(1, 2.5); }
       if (waitT <= 0) { state = 'bite'; biteT = CFG.biteWin; if (spot.rig !== 'bottom') splash(spot.x, spot.y, 10); }   // 沒有魚來：鉤到奇怪的東西
     }
@@ -6413,6 +6414,162 @@ function shopFront(k, it, nx, nz) {
   const ic = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), fog: false, depthWrite: false }));
   ic.scale.set(1.5, 1.5, 1); ic.position.set(ox + nx * 1.2, base + 4.6, oz + nz * 1.2); ic.userData.y = base + 4.6; scene.add(ic); shopIcons.push(ic);
 }
+// ---- 港口貓咪 ----
+const CATS = []; let catNear = null;
+const CAT_COLS = [['#e8a050', '#f6e2c8'], ['#f4f2ee', '#e8e2da'], ['#2a2a2e', '#3a3a40'], ['#9a8a7a', '#e8e2d8'], ['#e0b080', '#ffffff']];
+function makeCat(col) {
+  const g = new THREE.Group(), m = toon(col[0], { roughness: .9 }), m2 = toon(col[1], { roughness: .9 }), dark = toon(0x222222);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m); body.scale.set(.11, .1, .2); body.position.y = .2; g.add(body);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), m2); belly.scale.set(.085, .07, .16); belly.position.set(0, .16, .01); g.add(belly);
+  const head = new THREE.Group(); head.position.set(0, .3, .2); g.add(head);
+  const hm = new THREE.Mesh(new THREE.SphereGeometry(.085, 12, 8), m); hm.scale.set(1.1, .95, 1); head.add(hm);
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(.032, .06, 4), m); ear.position.set(sx * .05, .08, -.01); ear.rotation.z = -sx * .25; head.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.012, 6, 4), dark); eye.position.set(sx * .032, .015, .078); head.add(eye);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, .24, -.18); g.add(tail);
+  const tm = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, .24, 6), m); tm.position.y = .12; tail.add(tm); tail.rotation.x = -.6;
+  const legs = [];
+  for (const [lx, lz] of [[-.06, .12], [.06, .12], [-.06, -.12], [.06, -.12]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.022, .02, .14, 6), m); l.position.set(lx, .07, lz); g.add(l); legs.push(l); }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { head, tail, legs, body };
+  return g;
+}
+function buildCats() {
+  if (!REAL) return;
+  const spots = PEOPLE.fishers.slice(0, 4).map(f => [f.x + Math.cos(f.yaw) * 1.1, f.z - Math.sin(f.yaw) * 1.1]);
+  if (REAL.plaza) spots.push([REAL.plaza[0] + 6, REAL.plaza[1] - 5]);
+  spots.forEach(([x, z], i) => {
+    if (!tileFree(x / TX, z / TZ) || bldAt(x, z, .2) >= 0) return;
+    const g = makeCat(CAT_COLS[i % CAT_COLS.length]); g.position.set(x, groundH(x, z), z); scene.add(g);
+    CATS.push({ g, hx: x, hz: z, x, z, yaw: Math.random() * 6, tx: x, tz: z, mode: 'sit', t: rand(2, 6), petT: 0, ph: Math.random() * 6 });
+  });
+}
+function updateCats(dt) {
+  catNear = null; const px = P.x * TX, pz = P.y * TZ; let best = 2.4;
+  for (const c of CATS) {
+    const d = Math.hypot(c.x - px, c.z - pz); c.g.visible = d < 60; if (!c.g.visible) continue;
+    c.t -= dt; c.petT -= dt; c.ph += dt;
+    const u = c.g.userData;
+    if (c.mode === 'walk') {
+      const dx = c.tx - c.x, dz = c.tz - c.z, l = Math.hypot(dx, dz);
+      if (l < .1 || c.t < 0) { c.mode = 'sit'; c.t = rand(3, 8); }
+      else { const sp = .55 * dt; c.x += dx / l * sp; c.z += dz / l * sp; c.yaw = Math.atan2(dx, dz); }
+      u.legs.forEach((lg, k) => { lg.rotation.x = Math.sin(c.ph * 9 + (k % 3 ? 0 : Math.PI)) * .5; });
+    } else if (c.t < 0) {   // 換個地方坐
+      const a = Math.random() * 6.28, r = rand(.5, 3.5), tx = c.hx + Math.cos(a) * r, tz = c.hz + Math.sin(a) * r;
+      if (tileFree(tx / TX, tz / TZ) && bldAt(tx, tz, .2) < 0) { c.tx = tx; c.tz = tz; c.mode = 'walk'; c.t = 8; } else c.t = 1;
+    }
+    if (c.mode === 'sit') u.legs.forEach(lg => { lg.rotation.x = 0; });
+    u.body.position.y = c.mode === 'sit' ? .17 : .2;
+    u.tail.rotation.z = Math.sin(c.ph * (c.petT > 0 ? 6 : 1.5)) * .5;   // 被摸的時候尾巴搖很快
+    // 人走近：轉頭看人
+    const look = d < 6 ? Math.atan2(px - c.x, pz - c.z) - c.yaw : 0;
+    u.head.rotation.y = clamp(Math.atan2(Math.sin(look), Math.cos(look)), -1, 1);
+    c.g.position.set(c.x, groundH(c.x, c.z), c.z); c.g.rotation.y = c.yaw;
+    if (d < best && state === 'walk' && !ride.on && c.petT < 0) { best = d; catNear = c; }
+  }
+}
+function petCat() {
+  const c = catNear; if (!c) return;
+  c.petT = 60; c.mode = 'sit'; c.t = 5;
+  S.buffs.cat = Math.max(Date.now(), S.buffs.cat || 0) + 120000; saveAll();
+  tone(760, .22, .06, 'triangle', 0, 520); tone(620, .3, .05, 'triangle', .25, 480); haptic([10, 30, 10]);   // 喵～
+  bigCue('🐱 喵～ 貓咪的好運！魚上鉤快 10%', 2);
+  for (let k = 0; k < 6; k++) setTimeout(() => { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex(), transparent: true, depthWrite: false })); h.scale.setScalar(.22); h.position.set(c.x + rand(-.2, .2), groundH(c.x, c.z) + .45, c.z + rand(-.2, .2)); h.userData.v = rand(.5, .8); scene.add(h); HEARTS.push(h); }, k * 160);
+}
+const HEARTS = []; let heartT = null;
+function heartTex() {
+  if (heartT) return heartT;
+  const N = 32, D = new Uint8Array(N * N * 4);   // 直接算（不用 canvas，iPhone 不會有雜訊）
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x - 16) / 13, v = -(y - 15) / 13, f = Math.pow(u * u + v * v - 1, 3) - u * u * v * v * v, i = (y * N + x) * 4;
+    D[i] = 255; D[i + 1] = 90; D[i + 2] = 130; D[i + 3] = f < 0 ? 255 : 0;
+  }
+  heartT = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); heartT.flipY = true; heartT.needsUpdate = true; return heartT;
+}
+function updateHearts(dt) { for (let i = HEARTS.length - 1; i >= 0; i--) { const h = HEARTS[i]; h.position.y += h.userData.v * dt; h.material.opacity = (h.material.opacity ?? 1) - dt * .6; if (h.material.opacity <= 0) { scene.remove(h); HEARTS.splice(i, 1); } } }
+
+// ---- 海鷗：在身邊的港口上空盤旋，偶爾叫；魚群出現時會飛過去 ----
+const GULLS = [];
+{
+  const wm = toon(0xf4f4f0, { roughness: .8 }), tipM = toon(0x3a3a40), bodyG = new THREE.SphereGeometry(1, 8, 6), wingG = new THREE.BoxGeometry(.5, .02, .16).translate(.25, 0, 0);
+  for (let k = 0; k < 9; k++) {
+    const g = new THREE.Group(); const b = new THREE.Mesh(bodyG, wm); b.scale.set(.09, .08, .24); g.add(b);
+    const wl = new THREE.Group(), wr = new THREE.Group(); wl.add(new THREE.Mesh(wingG, wm)); wr.add(new THREE.Mesh(wingG, wm)); wr.rotation.y = Math.PI;
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(.14, .021, .12), tipM); tl.position.x = .5; wl.add(tl); const tr = tl.clone(); wr.add(tr);
+    g.add(wl, wr); g.visible = false; scene.add(g);
+    GULLS.push({ g, wl, wr, a: Math.random() * 6.28, r: rand(14, 34), h: rand(10, 22), sp: rand(4, 7), ph: Math.random() * 6, cx: 0, cz: 0, glide: 0 });
+  }
+}
+let gullCryT = 8;
+function updateGulls(dt) {
+  if (!REAL) return;
+  const day = nightK < .6, px = P.x * TX, pz = P.y * TZ;
+  for (const q of GULLS) {
+    q.g.visible = day; if (!day) continue;
+    const tcx = FRENZY ? FRENZY.wx : px + Math.sin(q.ph) * 8, tcz = FRENZY ? FRENZY.wz : pz + Math.cos(q.ph) * 8;   // 魚群出現就飛過去
+    q.cx += (tcx - q.cx) * Math.min(1, dt * .3); q.cz += (tcz - q.cz) * Math.min(1, dt * .3);
+    const r = FRENZY ? q.r * .45 : q.r, h = FRENZY ? q.h * .5 + 3 : q.h;
+    q.a += q.sp / r * dt;
+    q.g.position.set(q.cx + Math.cos(q.a) * r, WATER_Y + h + Math.sin(q.a * 2 + q.ph) * 1.2, q.cz + Math.sin(q.a) * r);
+    q.g.rotation.set(0, -q.a, .35);
+    q.glide -= dt; if (q.glide < -3) q.glide = rand(1, 3);
+    const fl = q.glide > 0 ? .12 : Math.sin(gameT * 9 + q.ph) * .7;   // 一下拍翅、一下滑翔
+    q.wl.rotation.z = fl; q.wr.rotation.z = -fl;
+  }
+  if (day && (gullCryT -= dt) < 0) { gullCryT = rand(9, 22) * (FRENZY ? .3 : 1); tone(1500, .16, .025, 'sawtooth', 0, 900); tone(1400, .2, .022, 'sawtooth', .22, 800); }   // 海鷗叫
+}
+
+// ---- 魚群來了：每隔幾分鐘，前面的水域一大群魚翻騰（漣漪水花、海鷗飛過去），那裡咬得特別快 ----
+let FRENZY = null, frenzyT = 120;
+function updateFrenzy(dt) {
+  if (!REAL) return;
+  if (FRENZY) {
+    FRENZY.t -= dt;
+    if (Math.random() < dt * 9) addRipple(FRENZY.wx + rand(-4, 4), FRENZY.wz + rand(-4, 4), rand(.15, .4));
+    if (Math.random() < dt * 2.5) splash(FRENZY.wx / TX + rand(-.6, .6), FRENZY.wz / TZ + rand(-1.5, 1.5), 5, .6);
+    if (FRENZY.t <= 0) { FRENZY = null; toast('魚群散開了'); }
+    return;
+  }
+  if ((frenzyT -= dt) > 0 || state === 'fight') return;
+  frenzyT = rand(240, 420);
+  // 找身邊 15～40 公尺的水面
+  const cells = waterCells.sea.concat(waterCells.river || []);
+  for (let k = 0; k < 80; k++) {
+    const c = cells[Math.floor(Math.random() * cells.length)]; if (!c) break;
+    const d = Math.hypot((c[0] + .5 - P.x) * TX, (c[1] + .5 - P.y) * TZ); if (d < 15 || d > 40) continue;
+    const w = TILES[tileAt(c[0], c[1])].water; if (!w) continue;
+    FRENZY = { x: c[0] + .5, y: c[1] + .5, wx: (c[0] + .5) * TX, wz: (c[1] + .5) * TZ, t: 50 };
+    for (let n = 0; n < 8; n++) { const s = newFish(w, Math.random() < .7 ? 0 : 1, [FRENZY.x + rand(-.8, .8), FRENZY.y + rand(-2, 2)]); s.frenzy = true; }
+    bigCue('🐟 魚群來了！', 3); toast(`前面 ${Math.round(d)} 公尺的水面一大群魚在翻騰，海鷗都飛過去了！`); haptic([20, 40, 20]);
+    break;
+  }
+}
+
+// ---- 金光大魚：偶爾有稀有大魚在附近，水面閃金光 ----
+let glintT = 200;
+const glintSp = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffe08a, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+glintSp.visible = false; scene.add(glintSp);
+function updateGlint(dt) {
+  if (!REAL) return;
+  let g = shadows.find(s => s.glint && !s.hooked);
+  if (!g && (glintT -= dt) < 0 && state !== 'fight') {
+    glintT = rand(240, 480);
+    const near = shadows.filter(s => !s.target && s.sz < 3 && Math.hypot((s.x - P.x) * TX, (s.y - P.y) * TZ) < 45);
+    const s0 = near[Math.floor(Math.random() * near.length)];
+    if (s0) {
+      const ok = f => f.water.includes(s0.w) && !f.junk && !f.special && !f.mutant && !ONLY_BAIT[f.id], list = FISH.filter(f => ok(f) && f.rar >= 3).length ? FISH.filter(f => ok(f) && f.rar >= 3) : FISH.filter(f => ok(f) && f.rar >= 2);   // 這片水域最稀有的那幾種
+      if (list.length) { g = newFish(s0.w, 2, [s0.x, s0.y], pick(list)); g.glint = true; toast('水面閃著金光…好像有大傢伙在附近！'); }
+    }
+  }
+  glintSp.visible = !!g && !(state === 'fight');
+  if (glintSp.visible) {
+    const x = g.x * TX, z = g.y * TZ, k = .6 + Math.abs(Math.sin(gameT * 3)) * .8;
+    glintSp.position.set(x, waterH(x, z) + .15, z); glintSp.scale.set(1.6 * k, .5 * k, 1);
+    if (Math.random() < dt * 1.5) addRipple(x, z, .3);
+  }
+}
 const talkable = () => !!talkTo && (!ride.on || Math.abs(ride.v) < 3);
 function talkNow() {
   const k = talkTo; if (!k) return;
@@ -6867,6 +7024,7 @@ for (let k = 0; k < RAIN_N; k++) { rainDrop[k * 3] = rand(-25, 25); rainDrop[k *
 buildTerrain(); buildTrees(); if (REAL) buildRealTown(); else buildShops();
 try { buildRace(); } catch (e) { RACE.pts = []; }
 try { buildPeople(); } catch (e) { console.warn(e); }
+try { buildCats(); } catch (e) { console.warn(e); }
 // 環境貼圖：天頂藍、地平線暖白、地面暖褐，再加一顆太陽；只做一次（手機負擔很小）
 (function buildEnvMap() {
   try {
@@ -6906,7 +7064,8 @@ function bobberPos(out) {
 }
 let camGround = null, lastYaw = yaw, rodSway = 0, rodAim = 0, rodYank = 0, rodLastAct = null, vTen = 0, rodBendNow = 0, rodBendV = 0;
 const lastLineEnd = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _ra = new THREE.Vector3(), _rm = new THREE.Matrix4();
-const ROD_W = [.1, .2, .3, .4];   // 竿子各節分到的彎曲（竿尖最多）
+const ROD_W = [.15, .22, .28, .35];   // 竿子各節分到的彎曲（竿尖最多，整支彎成大弧）
+let rodDip = 0, dipT = 0, dipCued = false;
 function render3D(dt) {
   const boat = onBoat();
   if (REAL && frameNo % 2 === 0) updateRealBoats(dt * 2, 180);   // 港裡的漁船跟著浪起伏
@@ -6943,7 +7102,7 @@ function render3D(dt) {
   const fov = 70 + rk * 10 + (ride.boostT > 0 ? 6 : 0) - (state === 'land' ? 10 : 0);   // 騎越快視角越廣；魚拉上來時鏡頭推近
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   updateScooter(dt, rk); if (REAL) updateParked(dt);
-  fishSigns(dt); updateHero(dt, boat, rk); updateAura(); updateKeepers(dt); updateHZ(dt);
+  fishSigns(dt); updateCats(dt); updateHearts(dt); updateGulls(dt); updateFrenzy(dt); updateGlint(dt); updateHero(dt, boat, rk); updateAura(); updateKeepers(dt); updateHZ(dt);
   camera.updateMatrixWorld();
 
   boats.forEach((b, k) => { b.visible = boat && S.boat - 1 === k; });
@@ -6965,6 +7124,11 @@ function render3D(dt) {
   else if (state === 'bite') { tilt = -1.1; bend = spot && spot.rig !== 'float' ? .3 + Math.abs(Math.sin(gameT * 11)) * .12 : .08 + Math.abs(Math.sin(gameT * 30)) * .05; }   // 沉底、路亞：竿子被拉彎
   else if (state === 'fight') { tilt = -.6 - (F.act === 'jump' ? .25 : 0) - F.tens * .25 + (F.lift || 0) * .55; bend = .06 + F.tens * .55 + F.spike * .7 + Math.sin(gameT * 24) * .015 * (F.act === 'shake' ? 3 : 1); }   // 搖桿往上：竿子往上抬
   else if (state === 'land') tilt = -.25;
+  // 竿子被拉低（大魚猛衝、張力很大時）：越大的魚越常被拉到竿尖插水
+  { let dip = 0;
+    if (state === 'fight' && F && !F.dead) { const big = F.lv >= 4 ? 1.15 : F.lv >= 3 ? 1 : F.lv >= 2 ? .55 : .25; dip = clamp((vTen + F.spike * .8 - .5) / .35, 0, 1) * big * (F.act === 'run' || F.act === 'shake' || F.spike > .1 ? 1 : .35); }
+    else dipCued = false;
+    rodDip += (dip - rodDip) * Math.min(1, dt * (dip > rodDip ? 6 : 2)); tilt -= rodDip * .9; }
   rodRig.rotation.x += (tilt - rodRig.rotation.x) * Math.min(1, dt * 14);
   if (rodKick > 0) { rodRig.rotation.x += rodKick * .45 * Math.min(1, dt * 30); rodKick = Math.max(0, rodKick - dt * 5); }   // 挫竿：竿子猛地往上一挑
   const bendTgt = bend;   // 竿子的彎曲在下面依釣線方向套用（rodBend）
@@ -6998,7 +7162,7 @@ function render3D(dt) {
   if (fishLine.visible) { _rm.copy(rodRig.matrixWorld).invert(); _rv.copy(lastLineEnd).applyMatrix4(_rm); } else _rv.set(0, -.3, -1);   // 沒有線：往前彎一點
   const lineAng = Math.atan2(Math.hypot(_rv.x, _rv.z), _rv.y);   // 竿子軸跟線的夾角
   // 搏鬥：拉越緊彎越多，竿尖的方向越接近線的方向（中魚時竿尖跟魚成一直線）
-  const bTgt = state === 'fight' && F ? lineAng * clamp(.35 + vTen * .75, .3, .95) : bendTgt * 2.2;
+  const bTgt = state === 'fight' && F ? lineAng * clamp(.45 + vTen * .95 + rodDip * .35, .35, 1.35) : bendTgt * 2.2;   // 拉越緊彎越多，大魚猛拉時竿尖彎過頭
   rodBendV += ((bTgt - rodBendNow) * 90 - rodBendV * 10) * Math.min(dt, .05); rodBendNow += rodBendV * Math.min(dt, .05);
   _rv.y = 0; if (_rv.lengthSq() < 1e-6) _rv.set(0, 0, -1);
   _ra.set(_rv.z, 0, -_rv.x).normalize();
@@ -7006,6 +7170,13 @@ function render3D(dt) {
   rodRig.updateMatrixWorld(true);
   const tip = rodTip.getWorldPosition(V1);
   gearLook();
+  if (state === 'fight' && F && rodDip > .35) {   // 竿尖碰到水：濺水花、震動，第一次跳大字
+    const wy = waterH(tip.x, tip.z);
+    if (tip.y < wy + .25 || rodDip > .75) {
+      if ((dipT -= dt) < 0) { dipT = .18; addRipple(tip.x, tip.z, .35); splash(tip.x / TX, tip.z / TZ, 3, .5); haptic([25]); }
+      if (!dipCued && F.lv >= 3) { dipCued = true; bigCue('竿子被拉進水裡了！', F.lv); }
+    }
+  }
   baitBall.visible = baitLine.visible = (state === 'walk' || state === 'charge') && !ride.on && rodRig.visible;   // 魚餌吊在竿尖下面晃
   if (baitBall.visible) {
     const sw = Math.sin(gameT * 2.3) * .05, L = hero.visible ? .35 : .22;
@@ -7307,6 +7478,7 @@ let lastHud = '';
 function updateHud() {
   let btn = '', label = '';
   if (state === 'walk' && talkable()) { btn = 'talk'; label = '交談<small>' + NPC[talkTo.kind].who + '・' + NPC[talkTo.kind].title + '</small>'; }
+  else if (state === 'walk' && catNear) { btn = 'talk'; label = '摸貓<small>港口貓咪</small>'; }
   else if (state === 'walk' && ride.on) { btn = ride.hb ? 'fight hold' : 'fight'; label = '甩尾<small>按住</small>'; }
   else if (state === 'charge') { btn = 'charge'; label = '放開拋竿<small>力道 ' + Math.round(castPower() * 100) + '%</small>'; }
   else if (state === 'walk') {
@@ -7328,7 +7500,7 @@ function updateHud() {
     $('fDurN').textContent = `${Math.ceil(F.hp == null ? LINES[S.line - 1].hp : F.hp)}/${LINES[S.line - 1].hp}`;
   } else if (!label) { btn = 'dim'; label = '下竿'; }
   const nb = METHODS.filter(m => hasBuff(m.id)).length;
-  const bh = METHODS.filter(m => hasBuff(m.id)).map(m => `<span>${METHOD_ICON[m.id]}${Math.ceil((S.buffs[m.id] - Date.now()) / 60000)}′</span>`).join('');
+  const bh = METHODS.filter(m => hasBuff(m.id)).map(m => `<span>${METHOD_ICON[m.id]}${Math.ceil((S.buffs[m.id] - Date.now()) / 60000)}′</span>`).join('') + (hasBuff('cat') ? `<span>🐱${Math.ceil((S.buffs.cat - Date.now()) / 60000)}′</span>` : '');
   if ($('buffs').innerHTML !== bh) $('buffs').innerHTML = bh;   // 加成徽章：哪種料理、還剩幾分鐘
   const hh = gameHour(), info = `${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.floor(hh % 1 * 6) * 10).padStart(2, '0')} ${TIDE_NAME[tide().k]}・$${fmtN(S.money)}・${weather.name}` + (nb ? `・加成 ${nb}` : '') + (onBoat() ? `・${BOATS[S.boat - 1].name}` : '');
   $('bang').classList.toggle('on', state === 'bite');
