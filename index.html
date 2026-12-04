@@ -242,6 +242,9 @@
   .own { color: #777; font-size: 11px; }
   .up { color: #c00000; font-weight: 600; }
   .down { color: #2e75b6; font-weight: 600; }
+  .rcRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px; border-bottom: 1px dashed var(--line, #d4d4d4); }
+  .rcRow span small { display: block; opacity: .75; font-size: 11px; }
+  .rcRow .okBtn { margin: 0; padding: 6px 12px; font-size: 13px; flex: none; }
   .btnrow { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   .btnrow .okBtn { display: inline-block; margin: 12px 0 0; padding: 7px 14px; font-size: 13px; }
   .okBtn.alt { background: #fff; color: #217346; border: 1px solid #217346; }
@@ -683,7 +686,11 @@ const FISH = [
   { id: 'marlin', name: '旗魚', water: ['deep'], rar: 3, size: [150, 350], price: 5000, shape: 'long', body: '#2a5a9a', belly: '#d0dcea', fin: '#1f3f78', stripe: '#6fa0d8' },
   { id: 'oarfish', name: '皇帶魚', water: ['deep'], rar: 4, size: [300, 800], price: 20000, shape: 'eel', body: '#d8dde6', belly: '#eef1f5', fin: '#e03030', spots: '#8090a8' },
   // 雜物
-  { id: 'boot', name: '破靴子', water: ['pond', 'river', 'sea', 'deep'], rar: 0, junk: true, w: 4, size: [24, 30], price: 1, emoji: '👢' },
+  { id: 'boot', name: '破靴子', water: ['pond', 'river', 'sea', 'deep'], rar: 0, junk: true, w: 3, size: [24, 30], price: 1, emoji: '👢' },
+  { id: 'can', name: '生鏽鐵罐', water: ['pond', 'river', 'sea'], rar: 0, junk: true, w: 2.5, size: [10, 14], price: 1, desc: '罐頭吃完就丟海裡，太沒公德心了。回收站收。', emoji: '🥫' },
+  { id: 'bottle', name: '寶特瓶', water: ['pond', 'river', 'sea', 'deep'], rar: 0, junk: true, w: 2.5, size: [20, 30], price: 1, desc: '裡面沒有信，只有一點海水。回收站收。', emoji: '🍶' },
+  { id: 'slipper', name: '藍白拖', water: ['river', 'sea'], rar: 0, junk: true, w: 2, size: [24, 28], price: 1, desc: '臺灣人的國民拖鞋，另一隻不知道漂去哪了。', emoji: '🩴' },
+  { id: 'weed', name: '一團海草', water: ['sea', 'deep'], rar: 0, junk: true, w: 2, size: [30, 60], price: 1, desc: '纏在鉤子上的海草，回收站阿嬤拿去做堆肥。', emoji: '🌿' },
 ];
 // 千奇百怪的特殊物品（奇物）：跟餌料無關，很少見但很值錢
 const SPECIALS = [
@@ -697,6 +704,7 @@ const SPECIALS = [
   { id: 'rtx', name: 'RTX 5090 顯示卡', water: ['deep'], w: 0.4, price: 60000, desc: '水冷做到這種程度，連輝達都沒想到。', emoji: '🖥️' },
   { id: 'btc', name: '實體比特幣', water: ['deep'], w: 0.25, price: 88000, desc: '沉在深海的冷錢包，這下真的「冷」了。', emoji: '🪙' },
 ];
+SPECIALS.push({ id: 'ring', name: '婚戒', water: [], w: 0, price: 6000, desc: '塞在破靴子的鞋尖裡，內側刻著「永遠」。（只會在靴子裡找到）', emoji: '💍' });
 SPECIALS.push({ id: 'gold', name: '金條', water: [], w: 0, price: 20000, noDex: true, desc: '遊藝場的大獎，魚市場高價收購。' });
 SPECIALS.forEach(s => { s.special = true; s.rar = 5; s.size = [0, 0]; FISH.push(s); });
 
@@ -1182,7 +1190,8 @@ function addDex(b) { const d = S.dex[b.id] || (S.dex[b.id] = { n: 0, max: 0 }); 
 if (!hadSave) bag.forEach(addDex);   // 舊存檔：用背包補圖鑑
 S.opt = Object.assign({ sound: true, motion: false, vib: true, music: true }, S.opt);
 if (S.tut == null) S.tut = Object.keys(S.dex || {}).length ? 99 : 0;
-S.hz = S.hz || { lv: 1, wins: 0 };   // 浩子的擂台：第幾關、贏幾次
+S.hz = S.hz || { lv: 1, wins: 0 };
+S.recycle = S.recycle || { pts: 0, n: 0, hook: 0 };   // 資源回收站：點數、回收幾件、幸運金鉤   // 浩子的擂台：第幾關、贏幾次
 S.raceBest = S.raceBest || 0; S.driftBest = S.driftBest || 0; if (S.cam3v !== 1) { S.cam3 = true; S.cam3v = 1; } S.cam3 = !!S.cam3;   // 第三人稱（走路、騎車共用）
 S.log = S.log || {};   // 釣魚筆記
 S.opt.rig = S.opt.rig || 'float';   // 浮釣 / 沉底
@@ -1288,7 +1297,7 @@ function toggleRide() {
 const rideOK = (x, y) => free(x, y) && !TILES[tileAt(Math.floor(x), Math.floor(y))].water;   // 機車不能下水
 const rideTile = (x, y) => tileFree(x, y) && !TILES[tileAt(Math.floor(x), Math.floor(y))].water;
 function rideStep(dt, vi) {
-  const R = ride, MAX = CFG.rideSp * (R.boostT > 0 ? 1.15 : 1), thr = vi.f; R.thr = thr;
+  const R = ride, MAX = CFG.rideSp * (R.boostT > 0 ? 1.15 : 1) * (1 + .1 * hasBuff('sport')), thr = vi.f; R.thr = thr;
   R.vx = R.vx || 0; R.vz = R.vz || 0; R.bumpT -= dt; R.boostT = Math.max(0, (R.boostT || 0) - dt);
   R.st += (vi.s - R.st) * Math.min(1, dt * 7);
   let fx = -Math.sin(yaw), fz = -Math.cos(yaw), fwd = R.vx * fx + R.vz * fz;
@@ -1631,7 +1640,7 @@ const depthAt = (mx, mz) => WATER_Y - hField(mx, mz);   // 水深（公尺）
 // 依水域、魚影大小挑魚種（不看餌；吃不吃餌等牠游過來再說）
 function rollFish(w, sz) {
   const list = FISH.filter(f => f.water.includes(w) && !f.junk && !f.special && !f.mutant);
-  const ws = list.map(f => RAR[f.rar].w * SZ_MULT[sz][f.rar] * SIZE_FIT[Math.abs(sizeClass(f) - sz)] * (ONLY_BAIT[f.id] ? .5 : 1) * fishActivity(f));
+  const ws = list.map(f => RAR[f.rar].w * SZ_MULT[sz][f.rar] * SIZE_FIT[Math.abs(sizeClass(f) - sz)] * (ONLY_BAIT[f.id] ? .5 : 1) * fishActivity(f) * (f.rar >= 2 && S.recycle.hook ? 1.25 : 1));   // 幸運金鉤：稀有魚多 25%
   let r = Math.random() * ws.reduce((a, b) => a + b, 0);
   for (let k = 0; k < list.length; k++) { r -= ws[k]; if (r <= 0) return list[k]; }
   return list[0];
@@ -2252,7 +2261,7 @@ function endFight(ok, msg) {
   SFX.catch();
   const item = { id: F.f.id, size: F.size, t: Date.now() };
   const isNew = !S.dex[item.id];
-  bag.push(item); addDex(item); logCatch(F.f); dailyCheck(F.f, F.size, spot.rig || 'float'); hzCatch(F.f, F.size); saveAll(); tutDone(2);
+  bag.push(item); addDex(item); logCatch(F.f); dailyCheck(F.f, F.size, spot.rig || 'float'); hzCatch(F.f, F.size); if (F.f.id === 'boot') bootLoot(); saveAll(); tutDone(2);
   // 先播拉竿、魚飛起來甩尾、落到手上的動畫，再跳出結果
   // 拉上來之後魚怎麼掙扎：在手上亂甩、摔在地上彈跳、差點從手上跳走（隨機）
   const mode = flatItem(F.f) || F.dead ? 'wobble' : F.lv >= 4 ? pick(['thrash', 'escape', 'flop']) : pick(['thrash', 'flop', 'escape']);
@@ -2262,6 +2271,16 @@ function endFight(ok, msg) {
   state = 'land';
   splash(spot.x, spot.y, 16);
   F = null;
+}
+
+// 破靴子倒過來甩一甩：偶爾掉出零錢、蚯蚓，很少見的是一枚婚戒
+function bootLoot() {
+  const r = Math.random(); let msg = '';
+  if (r < .06) { const it = { id: 'ring', size: 0, t: Date.now() }; bag.push(it); addDex(it); msg = '靴子裡有東西在閃…是一枚婚戒！💍（背包）'; }
+  else if (r < .38) { const n = 20 + Math.floor(Math.random() * 80); S.money += n; msg = `把靴子倒過來，掉出 $${n} 零錢！`; }
+  else if (r < .55) { S.baits.worm = (S.baits.worm || 0) + 3; msg = '靴子裡躲著三條蚯蚓（蚯蚓 +3）'; }
+  else msg = '空空的破靴子…拿去廣場旁的回收站可以換東西';
+  setTimeout(() => toast(msg), 3600);
 }
 
 // ================= 對話框 =================
@@ -2341,6 +2360,11 @@ NPC.restaurant = {
     '門口那些客人都在等，幫他們做道菜吧，會給小費的。',
   ],
 };
+NPC.recycle = {
+  title: '資源回收站', who: '阿嬤', pal: { h: '#d8d8d8', H: '#bdbdbd', c: '#c98a9a', C: '#a8707e' },
+  greet: () => ['少年仔，釣到垃圾不要丟回海裡，拿來給阿嬤！', '破靴子、鐵罐、寶特瓶都收，點數可以換餌喔。', '集到五十點，阿嬤送你一支幸運金鉤。', '港口乾淨了，魚才會回來。'],
+};
+NPC.vend = { title: '飲料', who: '自動販賣機', pal: { h: '#d33a2c', H: '#a82a20', c: '#f4f6f8', C: '#c8ccd0' }, greet: () => [''] };
 NPC.haozi = {
   title: '浩子的釣魚擂台', who: '浩子', pal: { h: '#16161a', H: '#0c0c0e', c: '#1d1d22', C: '#0f0f12' },
   greet: () => ['喂，新來的？敢跟我比釣魚嗎？', '三分鐘，比誰釣的魚加起來比較長。輸了別哭啊。', '港邊的魚我閉著眼睛都釣得到。', '贏我一次就算你有種，贏三次我請你吃海產。'],
@@ -2366,6 +2390,7 @@ function openShop(kind, line) {
   else if (kind === 'restaurant') restBody(d);
   else if (kind === 'slot') slotBody(d);
   else if (kind === 'haozi') haoziBody(d);
+  else if (kind === 'recycle') recycleBody(d);
   else { tackleBody(d); tackleBody2(d); }
   openDlg(npc.title, d);
 }
@@ -3079,18 +3104,24 @@ const cookFee = b => 30 + Math.round(priceOf({ id: b.id, size: b.size }) * .1);
 // 加成：存到期時間，重新整理也還在
 const hasBuff = k => (S.buffs[k] || 0) > Date.now() ? 1 : 0;
 function buffList() {
-  return METHODS.filter(m => hasBuff(m.id)).map(m => {
+  return [...METHODS, ...DRINKS].filter(m => hasBuff(m.id)).map(m => {
     const s = Math.ceil((S.buffs[m.id] - Date.now()) / 1000);
     return `${m.name}（${m.buff}，剩 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}）`;
   });
 }
+// 自動販賣機的飲料（港邊、廣場）：喝了有短時間的加成
+const DRINKS = [
+  { id: 'tea', name: '古早味紅茶', icon: '🧋', price: 25, buff: '魚上鉤快 15%', min: 3, col: 0xc8402a },
+  { id: 'sport', name: '運動飲料', icon: '🥤', price: 30, buff: '走路快 20%、騎車快 10%', min: 3, col: 0x2f7fd0 },
+  { id: 'coffee', name: '罐裝咖啡', icon: '☕', price: 40, buff: '魚群、金光大魚來得快一倍', min: 4, col: 0x5a3a24 },
+];
 function eatDish(b) {
   const f = FISH_BY[b.id], m = METHOD_BY[b.dish];
   const ms = (2 + Math.min(f.rar, 4)) * 60000;   // 越稀有效果越久：2～6 分鐘
   S.buffs[m.id] = Math.max(Date.now(), S.buffs[m.id] || 0) + ms;
   bag.splice(bag.indexOf(b), 1); saveAll();
   toast(`吃了${dishName(b)}！${m.buff}，${ms / 60000} 分鐘`);
-  bigCue(`${METHOD_ICON[m.id]} ${m.buff}！`, 3); HERO.cheerT = 1.8; SFX.hook('good'); haptic([20, 40, 20]);
+  bigCue(`${METHOD_ICON[m.id]} ${m.buff}！`, 3); startEat('dish', METHOD_COL[m.id]); SFX.hook('good'); haptic([20, 40, 20]);
 }
 const METHOD_ICON = { grill: '🔥', fry: '🍤', soup: '🍲', sashimi: '🍣' }, METHOD_COL = { grill: 0xff7a2a, fry: 0xffd34d, soup: 0x7fd0ff, sashimi: 0xff7fb0 };
 
@@ -3556,7 +3587,7 @@ function update(dt) {
     else if (moving || Math.abs(mv.f) + Math.abs(mv.s) > .03) {
       hideHint();
       // 在船上用船速，暴風雨時船開比較慢（公尺／秒）
-      const sp = (onBoat() ? BOATS[S.boat - 1].speed * (weather.severe ? .7 : 1) : CFG.speed) * dt;
+      const sp = (onBoat() ? BOATS[S.boat - 1].speed * (weather.severe ? .7 : 1) : CFG.speed * (1 + .2 * hasBuff('sport'))) * dt;   // 運動飲料：跑快一點
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
       const wx = (fx * v.f + rx * v.s) * sp, wz = (fz * v.f + rz * v.s) * sp;
       const nx = P.x + wx / TX, ny = P.y + wz / TZ;
@@ -3591,7 +3622,7 @@ function update(dt) {
       // 附近有魚就會游過來試探；沒有的話要等比較久（可能鉤到雜物）
       spot.shadow = null; nextBiteT = rand(.5, 1.5);
       if (spot.rig !== 'float' && !(S.tipRig || {})[spot.rig]) { S.tipRig = Object.assign(S.tipRig || {}, { [spot.rig]: 1 }); saveAll(); toast(spot.rig === 'bottom' ? '沉底：看竿尖！輕輕抖是在試探，猛彎下去就拉竿' : '路亞：按住收線、放開停一下，「收一收、停一停」最會咬'); }
-      waitT = rand(CFG.waitMax * 1.5, CFG.waitMax * 2.5);
+      waitT = rand(CFG.waitMax * 3, CFG.waitMax * 4.5);   // 沒有魚游過來要等很久才鉤到雜物
       // 下雨魚比較快上鉤；誘餌、炸魚也會縮短等待
       waitT *= (weather.wait || 1) * (1 - (LURE_BY[S.bait] ? LURE_BY[S.bait].cut : 0)) * (1 - .35 * hasBuff('fry'));
     }
@@ -3612,8 +3643,9 @@ function update(dt) {
       waitT = 99;   // 路亞不會鉤到雜物
     }
     if (!spot.shadow && (spot.rig !== 'lure' || gameT - lureR.lastMove < 2)) {   // 路亞要動過，魚才會注意到
-      nextBiteT -= dt * (weather.wait ? 1 / weather.wait : 1) * (1 + (LURE_BY[S.bait] ? LURE_BY[S.bait].cut : 0)) * (1 + .35 * hasBuff('fry')) * (1 + .1 * hasBuff('cat')) * (FRENZY && Math.hypot(spot.x * TX - FRENZY.wx, spot.y * TZ - FRENZY.wz) < 12 ? 2.2 : 1);   // 貓咪好運、魚群附近咬得快
+      nextBiteT -= dt * (weather.wait ? 1 / weather.wait : 1) * (1 + (LURE_BY[S.bait] ? LURE_BY[S.bait].cut : 0)) * (1 + .35 * hasBuff('fry')) * (1 + .1 * hasBuff('cat')) * (1 + .15 * hasBuff('tea')) * (FRENZY && Math.hypot(spot.x * TX - FRENZY.wx, spot.y * TZ - FRENZY.wz) < 12 ? 2.2 : 1);   // 貓咪好運、魚群附近咬得快
       if (nextBiteT <= 0) { const s = findBiter(spot.x, spot.y, 14); if (s) hookFish(s); else nextBiteT = rand(1, 2.5); }
+      if (!spot.hinted && waitT < 8 && spot.rig !== 'lure') { spot.hinted = 1; toast('一直沒有魚靠過來…找水面有漣漪、看得到魚影的地方下竿'); }
       if (waitT <= 0) { state = 'bite'; biteT = CFG.biteWin; if (spot.rig !== 'bottom') splash(spot.x, spot.y, 10); }   // 沒有魚來：鉤到奇怪的東西
     }
   } else if (state === 'bite') {
@@ -6228,6 +6260,22 @@ function playAct(R, name, fade = .2, once = false) {
   R.cur = name; return a;
 }
 loadHeroModel().then(g => { if (!g) return; HERO.yaw = yaw + Math.PI; HERO.rig = makeRig(g); HERO.rig.s.scale.setScalar(HERO_S); hero.add(HERO.rig.s); playAct(HERO.rig, 'Idle'); });
+// 吃東西、喝飲料：Eat 動作（右手送到嘴邊、嚼一嚼），手上拿著食物；吃完歡呼一下
+const eatProp = new THREE.Group(); eatProp.visible = false; scene.add(eatProp);
+function startEat(kind, col) {
+  eatProp.clear();
+  if (kind === 'drink') {   // 鋁罐
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .12, 12), toon(col, { roughness: .35, metalness: .3 })); eatProp.add(c);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .035, 12), toon(0xf4f2ec)); eatProp.add(band);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(.03, .034, .012, 12), toon(0xc8ccd0, { metalness: .6, roughness: .3 })); top.position.y = .066; eatProp.add(top);
+  } else {   // 一串烤魚／一口料理
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(.005, .005, .22, 5), toon(0xd8b87a)); st.rotation.z = .3; eatProp.add(st);
+    const fb = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), toon(col, { roughness: .6 })); fb.scale.set(.03, .06, .025); fb.position.set(-.012, .04, 0); fb.rotation.z = .3; eatProp.add(fb);
+  }
+  eatProp.userData.kind = kind;
+  HERO.eatT = kind === 'drink' ? 2.4 : 3; HERO.cheerT = 0;
+  for (let k = 0; k < (kind === 'drink' ? 3 : 4); k++) setTimeout(() => kind === 'drink' ? tone(300, .12, .04, 'sine', 0, 240) : tone(180 + Math.random() * 60, .07, .05, 'square', 0, 120), 600 + k * 520);   // 咕嚕／嚼嚼
+}
 function heroAnim() {
   if (ride.on) return 'Sit';
   if (state === 'charge' || state === 'cast') return 'Cast';
@@ -6271,13 +6319,20 @@ function updateHero(dt, boat, rk) {
     hero.position.set(P.x * TX - Math.sin(yaw) * .55, camGround + .24 * HERO_S, P.y * TZ - Math.cos(yaw) * .55); hero.rotation.set(0, yaw + Math.PI, lean, 'YXZ');   // 坐在坐墊前段（機車在人前面 0.55），手伸得到龍頭
   } else { hero.position.set(P.x * TX, camGround, P.y * TZ); hero.rotation.set(0, HERO.yaw, 0); }
   if (HERO.cheerT > 0) HERO.cheerT -= dt;
-  const nm = HERO.cheerT > 0 && state === 'walk' && !ride.on ? 'Cheer' : heroAnim(), a = playAct(R, nm, nm === 'Cast' ? .12 : .22, nm === 'Cast');   // 吃完料理歡呼一下
+  if (HERO.eatT > 0 && (HERO.eatT -= dt) <= 0) HERO.cheerT = 1.3;   // 吃完歡呼
+  const eating = HERO.eatT > 0 && state === 'walk' && !ride.on && !P.moving && R.acts.Eat;
+  const nm = eating ? 'Eat' : HERO.cheerT > 0 && state === 'walk' && !ride.on ? 'Cheer' : heroAnim(), a = playAct(R, nm, nm === 'Cast' ? .12 : .22, nm === 'Cast');   // 吃完料理歡呼一下
   if (nm === 'Cast' && a) {   // 蓄力時停在舉竿的那一格，放開才甩出去
     if (state === 'charge') { a.paused = true; a.time = .3 * clamp(chargeT * 4, 0, 1); }
     else a.paused = false;
   }
   if (nm === 'Walk' || nm === 'Run') R.acts[nm].timeScale = clamp(Math.hypot(mv.f, mv.s) / (nm === 'Run' ? .85 : .3), .7, 1.25);
   R.mix.update(dt);
+  eatProp.visible = HERO.eatT > 0 && !ride.on;
+  if (eatProp.visible) {   // 拿在右手
+    R.armR.updateWorldMatrix(true, false);
+    eatProp.position.copy(R.armR.localToWorld(V2.set(0, -.38, .06))); eatProp.rotation.set(0, HERO.yaw, 0); eatProp.scale.setScalar(HERO_S * 1.6);
+  }
 }
 // ---- 店家老闆：站在店門口，走近按「交談」開店（不再一碰到牆就自動開，騎車撞進去也不會卡住）----
 const KEEPERS = []; let talkTo = null;
@@ -6285,6 +6340,7 @@ const KEEP_LOOK = {   // 用主角的模型換顏色
   market: { hoodie: '#8fc1e3', hoodie_dark: '#78abd0', navy: '#2f6fb8', navy_light: '#3d7cc4', hair: '#2b211c', bag: 0 },
   restaurant: { hoodie: '#f4f2ec', hoodie_dark: '#e2ded4', navy: '#3b3b3b', navy_light: '#4a4a4a', shoe_blue: '#333333', hair: '#1e1a18', bag: 0 },
   tackle: { hoodie: '#a7b58a', hoodie_dark: '#909e74', navy: '#4a5a3a', navy_light: '#5b6b48', hair: '#7a7a76', skin: '#e8bf9c', bag: 1 },
+  recycle: { hoodie: '#c98a9a', hoodie_dark: '#b07482', navy: '#5a4a6a', navy_light: '#6b5a7a', hair: '#d8d8d8', skin: '#e8c4a8', bag: 0 },
   slot: { hoodie: '#e07a6a', hoodie_dark: '#c96858', navy: '#5a2f7a', navy_light: '#6b3c8c', shoe_blue: '#d9a62e', hair: '#3a2618', bag: 0 },
 };
 function nameTag(text) {
@@ -6332,16 +6388,124 @@ function buildKeepers(signs) {
       });
     }
   }
+  if (REAL && REAL.plaza) { buildRecycle(); buildVending(); }
   loadHeroModel().then(g => {
     if (!g) return;
     for (const k of KEEPERS) {
-      if (k.kind === 'haozi') continue;
+      if (k.kind === 'haozi' || k.kind === 'vend') continue;
       const L = KEEP_LOOK[k.kind] || {};
       k.R = makeRig(g, L); k.R.s.scale.setScalar(HERO_S); k.g.add(k.R.s);
       if (!L.bag) { const bg = k.R.s.getObjectByName('Bag'); if (bg) bg.visible = false; }
       playAct(k.R, 'Idle'); k.R.mix.update(Math.random() * 2);
     }
   });
+}
+// 廣場附近找一個能站的地方（不在水裡、不是房子、離其他店家 minD 公尺以上）；water：旁邊要有水（港邊）
+function plazaSpot(r0, r1, minD, water, avoid = []) {
+  const [pcx, pcz] = REAL.plaza;
+  for (let r = r0; r < r1; r += 2) for (let a = Math.random() * 6.28, n = 0; n < 18; n++, a += .35) {
+    const x = pcx + Math.cos(a) * r, z = pcz + Math.sin(a) * r, t = tAt(Math.floor(x / TX), Math.floor(z / TZ));
+    if (!TILES[t].walk || TILES[t].water || bldAt(x, z, 1.5) >= 0) continue;
+    if (KEEPERS.some(k => Math.hypot(k.x - x, k.z - z) < minD) || avoid.some(([ax, az]) => Math.hypot(ax - x, az - z) < minD)) continue;
+    const po = pushOut(x, z, .8); if (Math.hypot(po[0] - x, po[1] - z) > .01) continue;
+    let wx = 0, wz = 0;   // 水在哪個方向
+    for (let b = 0; b < 8; b++) { const ex = x + Math.cos(b * .785) * 4.5, ez = z + Math.sin(b * .785) * 4.5; if (TILES[tAt(Math.floor(ex / TX), Math.floor(ez / TZ))].water) { wx += Math.cos(b * .785); wz += Math.sin(b * .785); } }
+    if (water && !wx && !wz) continue;
+    return { x, z, wx, wz };
+  }
+  return null;
+}
+// 資源回收站：阿嬤收雜物換點數，點數換餌、現金、幸運金鉤
+function buildRecycle() {
+  const p = plazaSpot(8, 40, 9, false); if (!p) return;
+  const [pcx, pcz] = REAL.plaza, ry = Math.atan2(pcx - p.x, pcz - p.z), base = groundH(p.x, p.z);
+  const k = { kind: 'recycle', x: p.x, z: p.z, ry, g: new THREE.Group(), R: null, waveT: 0, near: false, told: false };
+  k.g.position.set(p.x, base, p.z); k.g.rotation.y = ry; scene.add(k.g);
+  k.tag = nameTag('阿嬤・資源回收'); k.tag.position.y = 2.1 * HERO_S; k.g.add(k.tag);
+  const st = new THREE.Group(); st.position.set(p.x, base, p.z); st.rotation.y = ry; scene.add(st);
+  [['#2f7fd0', '紙'], ['#3aa35b', '瓶'], ['#f2c230', '罐']].forEach(([c, t], i) => {   // 三個分類桶（在阿嬤背後）
+    const bin = new THREE.Mesh(new THREE.CylinderGeometry(.28, .24, .8, 14), toon(c, { roughness: .6 })); bin.position.set(-.7 + i * .7, .4, -.9); bin.castShadow = true; st.add(bin);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .06, 14), toon(0xf2efe6)); lid.position.set(-.7 + i * .7, .82, -.9); st.add(lid);
+  });
+  const cart = new THREE.Mesh(new THREE.BoxGeometry(1.1, .45, .7), toon(0x8a96a0, { roughness: .5, metalness: .3 })); cart.position.set(1.3, .5, -.3); cart.castShadow = true; st.add(cart);   // 堆滿回收物的推車
+  for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.3, .22, .3), toon(['#c8a878', '#e8e2d0', '#a8c8e0'][i % 3])); b.position.set(1.05 + (i % 3) * .26, .84 + Math.floor(i / 3) * .2, -.3 + (i % 2 ? .12 : -.12)); b.rotation.y = i; st.add(b); }
+  for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, .06, 12), toon(0x2a2a2e)); w.rotation.x = Math.PI / 2; w.position.set(1.3 + sx * .4, .14, .08); st.add(w); }
+  const c = document.createElement('canvas'); c.width = c.height = 128; const cx = c.getContext('2d');
+  cx.fillStyle = '#3aa35b'; cx.beginPath(); cx.arc(64, 60, 54, 0, 7); cx.fill(); cx.lineWidth = 7; cx.strokeStyle = '#fff'; cx.stroke(); cx.font = '64px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('♻️', 64, 64);
+  const ic = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), fog: false, depthWrite: false })); ic.scale.set(1.2, 1.2, 1); ic.position.set(p.x, base + 3, p.z); ic.userData.y = base + 3; scene.add(ic); shopIcons.push(ic);
+  addObst(p.x, p.z, .35); addObst(p.x + Math.cos(ry) * 1.3 - Math.sin(ry) * .3, p.z - Math.sin(ry) * 1.3 - Math.cos(ry) * .3, .55);
+  KEEPERS.push(k);
+}
+const RECYCLE_PTS = { boot: 3, can: 2, bottle: 2, slipper: 3, weed: 1 };
+const RECYCLE_SHOP = [
+  { name: '蚯蚓 ×5', cost: 3, give: () => { S.baits.worm = (S.baits.worm || 0) + 5; } },
+  { name: '活蝦 ×5', cost: 8, give: () => { S.baits.shrimp = (S.baits.shrimp || 0) + 5; } },
+  { name: '換現金 $40', cost: 5, give: () => { S.money += 40; } },
+  { name: '發光餌 ×1', cost: 15, give: () => { S.baits.glow = (S.baits.glow || 0) + 1; } },
+  { name: '幸運金鉤（永久：稀有魚多 25%）', cost: 50, once: 'hook', give: () => { S.recycle.hook = 1; } },
+];
+function recycleBody(d) {
+  const junk = bag.filter(b => !b.dish && FISH_BY[b.id].junk), pts = junk.reduce((a, b) => a + (RECYCLE_PTS[b.id] || 1), 0);
+  d.appendChild(el('div', 'sect', `回收點數：${S.recycle.pts} 點` + (S.recycle.n ? `（已經回收 ${S.recycle.n} 件）` : '')));
+  d.appendChild(el('p', null, junk.length ? `背包裡有 ${junk.length} 件雜物（${[...new Set(junk.map(b => FISH_BY[b.id].emoji))].join('')}），回收可以拿 ${pts} 點。` : '背包裡沒有雜物。釣到破靴子、鐵罐、寶特瓶就拿來這裡！'));
+  if (junk.length) {
+    const bt = el('button', 'okBtn', `全部回收（+${pts} 點）`);
+    bt.onclick = () => {
+      for (const b of junk) bag.splice(bag.indexOf(b), 1);
+      S.recycle.pts += pts; S.recycle.n += junk.length; saveAll(); SFX.sell && SFX.sell(); haptic([15]);
+      openShop('recycle', `多謝喔！${junk.length} 件，給你 ${pts} 點。海邊乾淨，魚才會多。`);
+    };
+    const row = el('div', 'btnrow'); row.appendChild(bt); d.appendChild(row);
+  }
+  d.appendChild(el('div', 'sect', '點數換東西'));
+  for (const it of RECYCLE_SHOP) {
+    const own = it.once && S.recycle[it.once], row = el('div', 'rcRow');
+    row.appendChild(el('span', null, it.name));
+    const bt = el('button', 'okBtn' + (own || S.recycle.pts < it.cost ? ' alt' : ''), own ? '已經有了' : `${it.cost} 點`);
+    bt.disabled = !!own || S.recycle.pts < it.cost;
+    bt.onclick = () => { S.recycle.pts -= it.cost; it.give(); saveAll(); haptic([15]); toast(`換到了：${it.name}`); openShop('recycle', it.once ? '這支金鉤是我家老伴以前用的，拿去釣大魚吧。' : '拿去用，別客氣！'); };
+    row.appendChild(bt); d.appendChild(row);
+  }
+}
+// 自動販賣機：港邊兩三台，晚上會亮
+function buildVending() {
+  const got = [];
+  for (let n = 0; n < 3; n++) {
+    const p = plazaSpot(6 + n * 14, 120, 6, true, got.map(g => [g.x, g.z])); if (!p) break;
+    if (got.some(g => Math.hypot(g.x - p.x, g.z - p.z) < 18)) continue;
+    got.push(p);
+    const ry = Math.atan2(-p.wx, -p.wz), base = groundH(p.x, p.z);   // 背對水、面向陸地
+    const k = { kind: 'vend', x: p.x - Math.sin(ry) * .2, z: p.z - Math.cos(ry) * .2, ry, g: new THREE.Group(), R: null, waveT: 0, near: false, told: false };
+    k.g.position.set(p.x, base, p.z); k.g.rotation.y = ry; scene.add(k.g);
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d');
+    x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, 128, 256);
+    x.fillStyle = '#d33a2c'; x.fillRect(0, 0, 128, 34); x.fillStyle = '#fff'; x.font = 'bold 20px sans-serif'; x.textAlign = 'center'; x.fillText('冷飲', 64, 25);
+    x.fillStyle = '#1d2a36'; x.fillRect(8, 40, 112, 120);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) { x.fillStyle = ['#c8402a', '#2f7fd0', '#5a3a24', '#3aa35b', '#f2c230'][(i + r) % 5]; x.fillRect(14 + i * 21, 48 + r * 38, 14, 26); x.fillStyle = '#eee'; x.fillRect(14 + i * 21, 76 + r * 38, 14, 4); }
+    x.fillStyle = '#c8ccd0'; x.fillRect(84, 168, 32, 40); x.fillStyle = '#333'; x.fillRect(96, 176, 8, 22);   // 投幣口
+    x.fillStyle = '#2a2a2e'; x.fillRect(14, 218, 100, 26);   // 取物口
+    const t = new THREE.CanvasTexture(c);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(.95, 1.85, .72), toon(0xd33a2c, { roughness: .5 })); box.position.y = .925; box.castShadow = true; k.g.add(box);
+    const fr = new THREE.Mesh(new THREE.PlaneGeometry(.88, 1.76), toon(0xffffff, { map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .35, roughness: .4 })); fr.position.set(0, .93, .362); k.g.add(fr); nightGlow.push(fr.material);
+    addObst(p.x, p.z, .6); KEEPERS.push(k);
+  }
+}
+function openVend() {
+  const d = el('div');
+  d.appendChild(el('p', null, '投幣買一罐，喝了馬上有精神！（錢：$' + fmtN(S.money) + '）'));
+  for (const dr of DRINKS) {
+    const row = el('div', 'rcRow'), left = el('span', null, `${dr.icon} ${dr.name}`);
+    left.appendChild(el('small', null, `${dr.buff}・${dr.min} 分鐘` + (hasBuff(dr.id) ? '（喝了還有效，會加時間）' : '')));
+    row.appendChild(left);
+    const bt = el('button', 'okBtn' + (S.money < dr.price ? ' alt' : ''), `$${dr.price}`); bt.disabled = S.money < dr.price;
+    bt.onclick = () => {
+      S.money -= dr.price; S.buffs[dr.id] = Math.max(Date.now(), S.buffs[dr.id] || 0) + dr.min * 60000; saveAll(); closeDlg();
+      tone(520, .08, .05, 'square', 0, 520); tone(140, .25, .08, 'sine', .25, 90);   // 匡噹！掉下來
+      setTimeout(() => { startEat('drink', dr.col); bigCue(`${dr.icon} ${dr.buff}！`, 2); }, 500);
+    };
+    row.appendChild(bt); d.appendChild(row);
+  }
+  openDlg('自動販賣機', d);
 }
 // ---- 浩子的擂台 ----
 let HZ = null;   // 挑戰中：{ t 剩幾秒, total 總長度, n 條數, target 浩子的成績 }
@@ -6416,7 +6580,7 @@ function shopFront(k, it, nx, nz) {
 }
 // ---- 港口貓咪 ----
 const CATS = []; let catNear = null;
-const CAT_COLS = [['#e8a050', '#f6e2c8'], ['#f4f2ee', '#e8e2da'], ['#2a2a2e', '#3a3a40'], ['#9a8a7a', '#e8e2d8'], ['#e0b080', '#ffffff']];
+const CAT_COLS = [['#e8a050', '#f7efe4', '#c7783a'], ['#9a9aa0', '#f4f2ee', '#6a6a72'], ['#2a2a2e', '#f4f2ee', '#2a2a2e'], ['#f4f2ee', '#f4f2ee', '#d9c7a8'], ['#c08a5a', '#f7efe4', '#7a4f2e']];   // 主色、白色部分、條紋
 function makeCat(col) {
   const g = new THREE.Group(), m = toon(col[0], { roughness: .9 }), m2 = toon(col[1], { roughness: .9 }), dark = toon(0x222222);
   const body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m); body.scale.set(.11, .1, .2); body.position.y = .2; g.add(body);
@@ -6441,10 +6605,41 @@ function buildCats() {
   if (REAL.plaza) spots.push([REAL.plaza[0] + 6, REAL.plaza[1] - 5]);
   spots.forEach(([x, z], i) => {
     if (!tileFree(x / TX, z / TZ) || bldAt(x, z, .2) >= 0) return;
-    const g = makeCat(CAT_COLS[i % CAT_COLS.length]); g.position.set(x, groundH(x, z), z); scene.add(g);
-    CATS.push({ g, hx: x, hz: z, x, z, yaw: Math.random() * 6, tx: x, tz: z, mode: 'sit', t: rand(2, 6), petT: 0, ph: Math.random() * 6 });
+    const col = CAT_COLS[i % CAT_COLS.length], g = makeCat(col); g.position.set(x, groundH(x, z), z); scene.add(g);
+    const c = { g, col, hx: x, hz: z, x, z, yaw: Math.random() * 6, tx: x, tz: z, mode: 'sit', t: rand(2, 6), petT: 0, ph: Math.random() * 6, sitK: 1 };
+    CATS.push(c); useCatModel(c);
   });
+  if (CATS.length && gltfLoader && !catGlb) gltfLoader.load('assets/chars/cat' + ASSET_EXT, g => { catGlb = g.scene; CATS.forEach(useCatModel); });
 }
+// Blender 黏土貓（tools/blender/cat.py）：身體、頭、尾巴、四隻腳分開，原點在關節；顏色依材質名字換（fur 主色、fur2 白色、stripe 條紋）
+let catGlb = null;
+function useCatModel(c) {
+  if (!catGlb || c.glb) return;
+  const m = catGlb.clone(true), mats = {};
+  m.traverse(o => {
+    if (!o.isMesh) return; o.castShadow = true;
+    const k = o.material.name.replace(/\.\d+$/, '');
+    if (!mats[k]) {
+      const mm = mats[k] = o.material.clone(); mm.metalness = 0; mm.roughness = Math.max(.55, mm.roughness);
+      if (k === 'fur') mm.color.set(c.col[0]); else if (k === 'fur2') mm.color.set(c.col[1]); else if (k === 'stripe') mm.color.set(c.col[2]); else mm.color.convertLinearToSRGB();
+    }
+    o.material = mats[k];
+  });
+  c.g.clear(); c.g.add(m);
+  const nd = n => m.getObjectByName(n);
+  const u = c.g.userData = { head: nd('Head'), tail: nd('Tail'), legs: ['Leg_FL', 'Leg_FR', 'Leg_BL', 'Leg_BR'].map(nd), body: nd('Body'), root: m, glb: true };
+  if (!u.head || !u.tail || !u.body || u.legs.some(l => !l)) { console.warn('cat.glb 少了部位'); return; }
+  for (const o of [u.head, u.tail, u.body, ...u.legs]) o.userData.p0 = o.position.clone();
+  c.glb = true;
+}
+// 可以摸的貓頭上冒「摸摸我」
+const catBubble = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d');
+  x.fillStyle = '#fff8ea'; x.strokeStyle = '#16324f'; x.lineWidth = 6; x.beginPath();
+  x.moveTo(44, 8); x.lineTo(212, 8); x.arc(212, 42, 34, -Math.PI / 2, Math.PI / 2); x.lineTo(140, 76); x.lineTo(128, 92); x.lineTo(116, 76); x.lineTo(44, 76); x.arc(44, 42, 34, Math.PI / 2, Math.PI * 1.5); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#c0392b'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🐾 摸摸我', 128, 43);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), fog: false, depthWrite: false })); sp.scale.set(.8, .3, 1); sp.visible = false; scene.add(sp); return sp;
+})();
 function updateCats(dt) {
   catNear = null; const px = P.x * TX, pz = P.y * TZ; let best = 2.4;
   for (const c of CATS) {
@@ -6460,8 +6655,20 @@ function updateCats(dt) {
       const a = Math.random() * 6.28, r = rand(.5, 3.5), tx = c.hx + Math.cos(a) * r, tz = c.hz + Math.sin(a) * r;
       if (tileFree(tx / TX, tz / TZ) && bldAt(tx, tz, .2) < 0) { c.tx = tx; c.tz = tz; c.mode = 'walk'; c.t = 8; } else c.t = 1;
     }
-    if (c.mode === 'sit') u.legs.forEach(lg => { lg.rotation.x = 0; });
-    u.body.position.y = c.mode === 'sit' ? .17 : .2;
+    if (u.glb) {   // 黏土貓：坐下時前面抬高、後腳收起來、屁股坐下
+      const k = c.sitK += ((c.mode === 'sit' ? 1 : 0) - c.sitK) * Math.min(1, dt * 4);
+      if (c.mode === 'sit') u.legs.forEach(lg => { lg.rotation.x *= Math.max(0, 1 - dt * 8); });
+      u.body.rotation.x = -.3 * k; u.legs[2].rotation.x += (-1.05 - u.legs[2].rotation.x) * k; u.legs[3].rotation.x += (-1.05 - u.legs[3].rotation.x) * k;
+      u.legs[2].position.z = u.legs[2].userData.p0.z + .05 * k; u.legs[3].position.z = u.legs[3].userData.p0.z + .05 * k;
+      u.head.position.y = u.head.userData.p0.y + .05 * k + (c.petT > 57 ? Math.sin(c.ph * 14) * .006 : 0); u.head.position.z = u.head.userData.p0.z - .025 * k;
+      u.tail.position.y = u.tail.userData.p0.y - .06 * k; u.tail.rotation.x = .5 * k;
+      u.body.scale.y = 1 + Math.sin(c.ph * 2.2) * .02;   // 呼吸
+      u.root.position.y = -.045 * k;
+      u.head.rotation.z = c.petT > 55 ? Math.sin(c.ph * 3) * .25 : 0;   // 被摸：頭歪來歪去蹭手
+    } else {
+      if (c.mode === 'sit') u.legs.forEach(lg => { lg.rotation.x = 0; });
+      u.body.position.y = c.mode === 'sit' ? .17 : .2;
+    }
     u.tail.rotation.z = Math.sin(c.ph * (c.petT > 0 ? 6 : 1.5)) * .5;   // 被摸的時候尾巴搖很快
     // 人走近：轉頭看人
     const look = d < 6 ? Math.atan2(px - c.x, pz - c.z) - c.yaw : 0;
@@ -6469,6 +6676,12 @@ function updateCats(dt) {
     c.g.position.set(c.x, groundH(c.x, c.z), c.z); c.g.rotation.y = c.yaw;
     if (d < best && state === 'walk' && !ride.on && c.petT < 0) { best = d; catNear = c; }
   }
+  // 提示：8 公尺內可以摸的貓頭上冒泡泡，走到旁邊泡泡變大；第一次走近說明怎麼摸
+  let bc = catNear, bd = 8;
+  if (!bc && state === 'walk' && !ride.on) for (const c of CATS) { const d = Math.hypot(c.x - px, c.z - pz); if (c.petT < 0 && d < bd) { bd = d; bc = c; } }
+  catBubble.visible = !!bc;
+  if (bc) { const k = catNear ? 1 : .8; catBubble.scale.set(.5 * k, .19 * k, 1); catBubble.position.set(bc.x, groundH(bc.x, bc.z) + .72 + Math.sin(gameT * 3) * .04, bc.z); }
+  if (catNear && !S.tipCat) { S.tipCat = 1; saveAll(); toast('🐱 旁邊有貓咪！按右下「摸貓」摸摸牠，會帶來好運'); }
 }
 function petCat() {
   const c = catNear; if (!c) return;
@@ -6532,7 +6745,7 @@ function updateFrenzy(dt) {
     if (FRENZY.t <= 0) { FRENZY = null; toast('魚群散開了'); }
     return;
   }
-  if ((frenzyT -= dt) > 0 || state === 'fight') return;
+  if ((frenzyT -= dt * (1 + hasBuff('coffee'))) > 0 || state === 'fight') return;   // 罐裝咖啡：魚群來得快
   frenzyT = rand(240, 420);
   // 找身邊 15～40 公尺的水面
   const cells = waterCells.sea.concat(waterCells.river || []);
@@ -6554,7 +6767,7 @@ glintSp.visible = false; scene.add(glintSp);
 function updateGlint(dt) {
   if (!REAL) return;
   let g = shadows.find(s => s.glint && !s.hooked);
-  if (!g && (glintT -= dt) < 0 && state !== 'fight') {
+  if (!g && (glintT -= dt * (1 + hasBuff('coffee'))) < 0 && state !== 'fight') {
     glintT = rand(240, 480);
     const near = shadows.filter(s => !s.target && s.sz < 3 && Math.hypot((s.x - P.x) * TX, (s.y - P.y) * TZ) < 45);
     const s0 = near[Math.floor(Math.random() * near.length)];
@@ -6575,7 +6788,7 @@ function talkNow() {
   const k = talkTo; if (!k) return;
   if (ride.on) toggleRide();
   keys.clear(); joyRelease(); haptic([15]);
-  openShop(k.kind);
+  if (k.kind === 'vend') openVend(); else openShop(k.kind);
 }
 function updateKeepers(dt) {
   talkTo = null;
@@ -6595,7 +6808,7 @@ function updateKeepers(dt) {
     }
     k.near = near;
   }
-  if (talkTo && !talkTo.told) { talkTo.told = true; toast(`${NPC[talkTo.kind].who}：歡迎光臨！按右下「交談」看看`); }
+  if (talkTo && !talkTo.told) { talkTo.told = true; toast(talkTo.kind === 'vend' ? '自動販賣機：喝一罐，釣魚更有精神！按右下「買飲料」' : `${NPC[talkTo.kind].who}：歡迎光臨！按右下「交談」看看`); }
 }
 
 // 掛在竿尖的魚餌（走路、蓄力時看得到換了什麼餌）
@@ -7090,7 +7303,7 @@ function render3D(dt) {
       camera.position.set(o[0], camGround + 2.1 + rumble, o[1]);
     } else camYawNow = yaw + (ride.camYaw - yaw) * .35;
   }
-  const want3 = (!!S.cam3 || !!CRASH) && !ride.on && !boat && state !== 'land' && !!HERO.rig;   // 摔車時一定看第三人稱
+  const want3 = (!!S.cam3 || !!CRASH || HERO.eatT > 0) && !ride.on && !boat && state !== 'land' && !!HERO.rig;   // 摔車時一定看第三人稱
   HERO.k3 += ((want3 ? 1 : 0) - HERO.k3) * Math.min(1, dt * 6);
   if (HERO.k3 > .002) {
     const E = HERO_S, d = 4.2 * E, cp = Math.cos(pitch);
@@ -7147,6 +7360,7 @@ function render3D(dt) {
   let dy = yaw - lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); lastYaw = yaw;
   rodSway += (clamp(dy / Math.max(dt, .001) * .035, -.1, .1) - rodSway) * Math.min(1, dt * 8);
   rodRig.position.x = .34 + rodSway + (state === 'fight' && F ? -F.rod * .12 : 0); rodRig.rotation.y = rodSway * 1.5 + rodAim + (state === 'fight' && F ? -F.rod * .35 : 0);
+  rodRig.visible = !ride.on && !(HERO.eatT > 0);   // 吃東西時把竿子收起來
   if (hero.visible && !ride.on) {   // 第三人稱：釣竿拿在主角右手
     if (rodRig.parent !== rodHold) { rodHold.add(rodRig); rodRig.scale.setScalar(1.15 * HERO_S); hand.visible = false; }
     rodRig.position.set(0, 0, 0); rodRig.rotation.y = state === 'fight' ? 0 : rodAim;   // 搏鬥時身體已經轉向魚
@@ -7477,7 +7691,7 @@ function render3D(dt) {
 let lastHud = '';
 function updateHud() {
   let btn = '', label = '';
-  if (state === 'walk' && talkable()) { btn = 'talk'; label = '交談<small>' + NPC[talkTo.kind].who + '・' + NPC[talkTo.kind].title + '</small>'; }
+  if (state === 'walk' && talkable()) { btn = 'talk'; label = talkTo.kind === 'vend' ? '買飲料<small>自動販賣機</small>' : '交談<small>' + NPC[talkTo.kind].who + '・' + NPC[talkTo.kind].title + '</small>'; }
   else if (state === 'walk' && catNear) { btn = 'talk'; label = '摸貓<small>港口貓咪</small>'; }
   else if (state === 'walk' && ride.on) { btn = ride.hb ? 'fight hold' : 'fight'; label = '甩尾<small>按住</small>'; }
   else if (state === 'charge') { btn = 'charge'; label = '放開拋竿<small>力道 ' + Math.round(castPower() * 100) + '%</small>'; }
@@ -7499,8 +7713,9 @@ function updateHud() {
     $('fDur').style.background = hp > .5 ? '#7ee081' : hp > .25 ? '#ffc94d' : '#ff6b6b';
     $('fDurN').textContent = `${Math.ceil(F.hp == null ? LINES[S.line - 1].hp : F.hp)}/${LINES[S.line - 1].hp}`;
   } else if (!label) { btn = 'dim'; label = '下竿'; }
-  const nb = METHODS.filter(m => hasBuff(m.id)).length;
-  const bh = METHODS.filter(m => hasBuff(m.id)).map(m => `<span>${METHOD_ICON[m.id]}${Math.ceil((S.buffs[m.id] - Date.now()) / 60000)}′</span>`).join('') + (hasBuff('cat') ? `<span>🐱${Math.ceil((S.buffs.cat - Date.now()) / 60000)}′</span>` : '');
+  const nb = [...METHODS, ...DRINKS].filter(m => hasBuff(m.id)).length;
+  const bl = [...METHODS, ...DRINKS].filter(m => hasBuff(m.id)).map(m => `<span>${METHOD_ICON[m.id] || m.icon}${Math.ceil((S.buffs[m.id] - Date.now()) / 60000)}′</span>`).concat(hasBuff('cat') ? [`<span>🐱${Math.ceil((S.buffs.cat - Date.now()) / 60000)}′</span>`] : []);
+  const bh = bl.length > 2 ? bl.slice(0, 2).join('') + `<span>+${bl.length - 2}</span>` : bl.join('');   // 最多顯示兩個，不然會蓋到小地圖
   if ($('buffs').innerHTML !== bh) $('buffs').innerHTML = bh;   // 加成徽章：哪種料理、還剩幾分鐘
   const hh = gameHour(), info = `${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.floor(hh % 1 * 6) * 10).padStart(2, '0')} ${TIDE_NAME[tide().k]}・$${fmtN(S.money)}・${weather.name}` + (nb ? `・加成 ${nb}` : '') + (onBoat() ? `・${BOATS[S.boat - 1].name}` : '');
   $('bang').classList.toggle('on', state === 'bite');

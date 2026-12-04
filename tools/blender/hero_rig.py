@@ -1,6 +1,6 @@
 # 主角骨架＋動畫，匯出遊戲用的 glb（assets/chars/hero.glb）
 # 骨架很簡單（跟 Magic Rift 一樣的做法）：root、hips、chest、head、arm_L/R、thigh_L/R，零件整塊跟著骨頭動（不用權重）
-# 動畫：Idle 待機、Walk 走、Run 跑、Cast 拋竿、Hold 拿竿等魚、Reel 收線、Cheer 舉魚、Sit 騎車、Wave 招手（店家）
+# 動畫：Idle 待機、Walk 走、Run 跑、Cast 拋竿、Hold 拿竿等魚、Reel 收線、Cheer 舉魚、Sit 騎車、Wave 招手（店家）、Eat 吃東西
 # 用法：MOYU_OUT=輸出資料夾 python3 hero_rig.py [preview]
 from shape import *
 import hero
@@ -132,11 +132,20 @@ def anims(arm):
     action(arm, 'Wave', 30, {
         'arm_R': cyc(30, lambda t: ((fw(2.5), 0, .35 + .3 * S(t)), None)), 'arm_L': cyc(30, lambda t: ((fw(.1), 0, -.08), None)),
         'head': cyc(30, lambda t: ((0, 0, .08), None)), 'chest': cyc(30, lambda t: ((0, .05 * S(t), 0), None))})
+    # 吃東西：左手端盤子在胸前，右手把食物送到嘴邊、咬一口、放下，頭跟著點、嚼的時候一點一點
+    def bite(t):   # 0→1→0：舉到嘴邊停一下再放下
+        u = (t / math.tau) % 1
+        return 0 if u > .62 else (math.sin(min(1, u / .22) * math.pi / 2) if u < .4 else math.cos((u - .4) / .22 * math.pi / 2))
+    action(arm, 'Eat', 40, {
+        'arm_R': cyc(40, lambda t: ((fw(1.15 + .85 * bite(t)), 0, .05 - .8 * bite(t)), None), 20),
+        'arm_L': cyc(40, lambda t: ((fw(1.05), 0, -.25), None), 2),
+        'head': cyc(40, lambda t: ((.1 + .14 * bite(t) + (.05 * abs(S(t * 4)) if bite(t) == 0 else 0), 0, 0), None), 20),
+        'chest': cyc(40, lambda t: ((.06 + .05 * bite(t), 0, 0), None), 20)})
 
 def preview(arm):
     sc = bpy.context.scene
     cam = hero.setup_render(560, 800)
-    shots = [('Idle', 1), ('Walk', 7), ('Run', 5), ('Cast', 9), ('Cast', 18), ('Hold', 1), ('Reel', 4), ('Cheer', 8), ('Sit', 1), ('Wave', 8)]
+    shots = [('Idle', 1), ('Walk', 7), ('Run', 5), ('Cast', 9), ('Cast', 18), ('Hold', 1), ('Reel', 4), ('Cheer', 8), ('Sit', 1), ('Wave', 8), ('Eat', 1), ('Eat', 13)]
     if os.environ.get('SHOTS'): shots = [(x.split(':')[0], int(x.split(':')[1])) for x in os.environ['SHOTS'].split(',')]
     for k, (an, f) in enumerate(shots):
         arm.animation_data.action = bpy.data.actions[an]; sc.frame_set(f)
